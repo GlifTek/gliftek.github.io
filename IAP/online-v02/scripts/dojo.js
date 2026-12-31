@@ -22,6 +22,13 @@ function rng(seed){return ()=>{seed=(seed*1664525+1013904223)>>>0;return seed/42
 function makeTexture(w,h,draw,colorSpace=THREE.SRGBColorSpace){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');draw(x,w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=colorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
 function material(color,opts={}){return new THREE.MeshStandardMaterial({color,roughness:.75,...opts})}
 function box(w,h,d,mat,x=0,y=0,z=0,parent=scene,cast=false,receive=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=receive;parent.add(m);return m}
+// Each wall assembly is only rendered from the dojo's inward half-space.
+const dojoWalls=[];
+const DOJO_WALL_INNER_EDGE=-5.25; // just inside the projecting ceiling trim
+function dojoWallVisible(x,z,nx,nz){return x*nx+z*nz>DOJO_WALL_INNER_EDGE}
+function updateDojoWalls(){
+ for(const {group,nx,nz} of dojoWalls)group.visible=dojoWallVisible(camera.position.x,camera.position.z,nx,nz);
+}
 function dojo(){
  const r=rng(2887);
  const wood=makeTexture(1024,1024,(ctx,w,h)=>{
@@ -36,21 +43,25 @@ function dojo(){
  const frameTex=makeTexture(512,512,(x,w,h)=>{x.fillStyle='#483626';x.fillRect(0,0,w,h);for(let i=0;i<430;i++){x.strokeStyle='rgba(190,139,77,'+(.015+r()*.085)+')';x.lineWidth=1+r()*2;x.beginPath();let xx=r()*w;x.moveTo(xx,0);x.bezierCurveTo(xx+2,160,xx-4,320,xx+2,512);x.stroke()}});
  const paperTex=makeTexture(256,256,(x,w,h)=>{x.fillStyle='#eee4c4';x.fillRect(0,0,w,h);for(let i=0;i<7000;i++){let a=r()*.055;x.fillStyle='rgba(90,75,34,'+a+')';x.fillRect(r()*w,r()*h,.3+r()*2,.4+r()*1.5)}});
  const tatamiTex=makeTexture(256,256,(x,w,h)=>{x.fillStyle='#8f9970';x.fillRect(0,0,w,h);for(let j=0;j<h;j+=3){x.fillStyle=j%6?'#748566':'#a4ac83';x.globalAlpha=.35;x.fillRect(0,j,w,1)}x.globalAlpha=1;for(let i=0;i<4000;i++){x.fillStyle='rgba(55,76,42,.12)';x.fillRect(r()*w,r()*h,1+r()*2,1)}});tatamiTex.repeat.set(5,2);
- const floorMat=material(0xffffff,{map:wood,roughness:.46}), darkWood=material(0x675044,{map:frameTex,roughness:.56}), midWood=material(0xb08454,{map:frameTex,roughness:.62}), paper=material(0xfff4d7,{map:paperTex,roughness:.95,emissive:0xc3ad7b,emissiveIntensity:.16,side:THREE.DoubleSide}), baseMat=material(0x554438,{roughness:.81}), tatami=material(0xadb18a,{map:tatamiTex,roughness:.98}), border=material(0x343f32);
+ const floorMat=material(0xffffff,{map:wood,roughness:.46}), darkWood=material(0x675044,{map:frameTex,roughness:.56}), midWood=material(0xb08454,{map:frameTex,roughness:.62}), paper=material(0xfff4d7,{map:paperTex,roughness:.95,emissive:0xc3ad7b,emissiveIntensity:.16,side:THREE.FrontSide}), baseMat=material(0x554438,{roughness:.81}), tatami=material(0xadb18a,{map:tatamiTex,roughness:.98}), border=material(0x343f32);
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(12,12),floorMat);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
  box(12,.15,12,darkWood,0,-.08,0);
  // Quiet tatami perimeter and the low wooden entrance threshold.
  for (let i=0;i<4;i++){
-  const wall=new THREE.Group();wall.rotation.y=i*Math.PI/2;scene.add(wall);
-  box(12,.04,.72,tatami,0,.023,-5.56,wall,false,true);
-  box(12,.05,.065,border,0,.027,-5.20,wall);
+  const wall=new THREE.Group(),floorTrim=new THREE.Group(),angle=i*Math.PI/2;
+  wall.name='Dojo interior wall '+(i+1);wall.rotation.y=floorTrim.rotation.y=angle;scene.add(wall,floorTrim);
+  dojoWalls.push({group:wall,nx:Math.sin(angle),nz:Math.cos(angle)});
+  // The tatami and its floor edging are not wall surfaces; keep them visible.
+  box(12,.04,.72,tatami,0,.023,-5.56,floorTrim,false,true);
+  box(12,.05,.065,border,0,.027,-5.20,floorTrim);
   box(12,.24,.18,darkWood,0,.12,-5.94,wall);
   box(12,.20,.25,darkWood,0,3.25,-5.94,wall);
   box(12,.44,.19,baseMat,0,3.65,-5.94,wall);
   // Backlit shoji windows in repeated sliding-door bays, with substantial timber posts.
   for(let b=0;b<7;b++){
    const cx=(b-3)*1.66;
-   box(1.55,2.79,.045,paper,cx,1.72,-5.95,wall,false,true);
+   // Shoji paper is a true one-sided plane with its normal toward the room.
+   const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.55,2.79),paper);panel.position.set(cx,1.72,-5.9275);panel.receiveShadow=true;wall.add(panel);
    box(.105,3.17,.21,darkWood,cx-.81,1.68,-5.87,wall,false);
    box(.06,2.76,.09,midWood,cx+.79,1.72,-5.89,wall);
    for(let j=0;j<4;j++)box(.031,2.78,.069,midWood,cx+(-.48+j*.32),1.72,-5.89,wall);
@@ -67,15 +78,16 @@ function dojo(){
  // Raised tokonoma alcove on the far wall, a simple original ink scroll and plant.
  box(3.22,.20,.88,darkWood,0,.12,-5.15,scene,true);
  box(2.96,.035,.73,midWood,0,.23,-5.14);
- const alcove=material(0x756e57);box(2.85,2.52,.15,alcove,0,1.72,-5.86);
- box(.14,2.66,.26,darkWood,-1.55,1.65,-5.69);box(.14,2.66,.26,darkWood,1.55,1.65,-5.69);box(3.22,.15,.3,darkWood,0,3.02,-5.69);
+ const backWall=dojoWalls[0].group;
+ const alcove=material(0x756e57);box(2.85,2.52,.15,alcove,0,1.72,-5.86,backWall);
+ box(.14,2.66,.26,darkWood,-1.55,1.65,-5.69,backWall);box(.14,2.66,.26,darkWood,1.55,1.65,-5.69,backWall);box(3.22,.15,.3,darkWood,0,3.02,-5.69,backWall);
  const scrollTex=makeTexture(512,768,(x,w,h)=>{
   const g=x.createLinearGradient(0,0,w,h);g.addColorStop(0,'#ede4c6');g.addColorStop(1,'#cbbf9c');x.fillStyle=g;x.fillRect(0,0,w,h);
   x.fillStyle='#262c25';x.font='bold 285px "Noto Serif CJK JP","Yu Mincho",serif';x.textAlign='center';x.textBaseline='middle';x.fillText('道',w/2,h*.48);
   x.strokeStyle='#646650';x.lineWidth=3;x.beginPath();x.moveTo(60,h*.74);x.lineTo(w-60,h*.74);x.stroke();x.fillStyle='#a74331';x.fillRect(w*.68,h*.78,27,27);
  });
- const scroll=new THREE.Mesh(new THREE.PlaneGeometry(.62,.93),material(0xffffff,{map:scrollTex,roughness:1,side:THREE.DoubleSide}));scroll.position.set(0,2.16,-5.66);scene.add(scroll);
- box(.70,.05,.045,darkWood,0,2.65,-5.64);box(.69,.048,.045,darkWood,0,1.66,-5.64);
+ const scroll=new THREE.Mesh(new THREE.PlaneGeometry(.62,.93),material(0xffffff,{map:scrollTex,roughness:1,side:THREE.FrontSide}));scroll.position.set(0,2.16,-5.66);backWall.add(scroll);
+ box(.70,.05,.045,darkWood,0,2.65,-5.64,backWall);box(.69,.048,.045,darkWood,0,1.66,-5.64,backWall);
  const clay=material(0x343b32,{roughness:.46});const pot=new THREE.Mesh(new THREE.CylinderGeometry(.16,.11,.19,18),clay);pot.position.set(.93,.33,-5.14);scene.add(pot);
  const leafMat=material(0x59734a);for(let i=0;i<10;i++){
   const ang=r()*6.28,l=.28+r()*.23;const stem=new THREE.Mesh(new THREE.CylinderGeometry(.008,.011,l,5),leafMat);const start=new THREE.Vector3(.93,.41,-5.14),end=new THREE.Vector3(.93+Math.cos(ang)*l*.33,.41+l,-5.14+Math.sin(ang)*l*.33);stem.position.copy(start).lerp(end,.5);stem.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),end.clone().sub(start).normalize());scene.add(stem);
@@ -480,7 +492,7 @@ function followCamera(dt){
  controls.update();
 }
 let frames=0,fpsTime=0,adaptTime=0;
-function render(){requestAnimationFrame(render);const elapsed=clock.getDelta(),dt=Math.min(.4,elapsed);if(ready&&!paused){if(duelControl==='versus'){updateVersus(dt)}else if(duelControl==='iap'){updateAction(elapsed);followCamera(dt)}else if(duelControl==='graft'){updateGraft(dt);graftFollowCamera(dt)}}renderer.render(scene,camera);frames++;fpsTime+=elapsed;adaptTime+=elapsed;if(fpsTime>1.2){const actual=frames/fpsTime;$('fps').textContent=Math.round(actual)+' FPS';if(ready&&adaptTime>2.5&&actual<29&&renderer.getPixelRatio()>.67){renderer.setPixelRatio(Math.max(.65,renderer.getPixelRatio()*.80));resize();adaptTime=0}frames=0;fpsTime=0}}
+function render(){requestAnimationFrame(render);const elapsed=clock.getDelta(),dt=Math.min(.4,elapsed);if(ready&&!paused){if(duelControl==='versus'){updateVersus(dt)}else if(duelControl==='iap'){updateAction(elapsed);followCamera(dt)}else if(duelControl==='graft'){updateGraft(dt);graftFollowCamera(dt)}}updateDojoWalls();renderer.render(scene,camera);frames++;fpsTime+=elapsed;adaptTime+=elapsed;if(fpsTime>1.2){const actual=frames/fpsTime;$('fps').textContent=Math.round(actual)+' FPS';if(ready&&adaptTime>2.5&&actual<29&&renderer.getPixelRatio()>.67){renderer.setPixelRatio(Math.max(.65,renderer.getPixelRatio()*.80));resize();adaptTime=0}frames=0;fpsTime=0}}
 document.addEventListener('visibilitychange',()=>{paused=document.hidden;clock.getDelta();if(audioCtx){if(paused)audioCtx.suspend().catch(()=>{});else audioCtx.resume().catch(()=>{})}});
 async function boot(){
  initRenderer();render();prefetchAudio();progress('Building the Japanese dojo…');meta=await json('assets/metadata.json');progress('Reading combat motion library…');
