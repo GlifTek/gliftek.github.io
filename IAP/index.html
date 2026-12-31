@@ -6,12 +6,11 @@
 <meta name="theme-color" content="#141915">
 <title>IAP Combat Dojo</title>
 <link rel="stylesheet" href="style.css">
-<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
 <main id="arena" aria-label="IAP combat training arena">
   <canvas id="view" aria-label="Interactive three-dimensional Japanese dojo. Drag to orbit the character, scroll or pinch to zoom."></canvas>
-  <div id="loading" role="status"><div class="load-inner"><div class="mark">IAP<span>·</span></div><div class="load-title">Preparing the dojo</div><div class="load-track"><div id="load-fill"></div></div><div id="load-text">Loading original character…</div></div></div>
+  <div id="loading" role="status"><div class="load-inner"><div class="mark">IAP<span>·</span></div><div class="load-title">Preparing the dojo</div><div class="load-track"><div id="load-fill"></div></div><div id="load-text">Starting the bundled game engine…</div></div></div>
   <header class="topbar">
     <div class="brand"><span class="brand-mark">IAP</span><div><h1>Combat Dojo</h1><span class="brand-sub">Intelligent Alien Pachyderm</span></div></div>
     <div class="tools">
@@ -39,8 +38,20 @@
     <div class="footer-line"><span>Character animation test</span><span id="fps">— FPS</span></div>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>
-  <div id="error" role="alert" hidden><h2>Unable to start the dojo</h2><p id="error-text"></p><button onclick="location.reload()">Try again</button></div>
+  <div id="error" role="alert" hidden><h2>Unable to start the dojo</h2><p id="error-text" style="overflow-wrap:anywhere"></p><button onclick="location.reload()">Try again</button></div>
 </main>
-<script type="module" src="game.js?v=2"></script>
+<script>
+(function(){
+function startupError(message){
+ if(window.__IAP_BOOT_STARTED__)return;
+ document.getElementById('loading').hidden=true;
+ document.getElementById('error').hidden=false;
+ document.getElementById('error-text').textContent=message;
+}
+window.addEventListener('error',function(e){if(e.target&&e.target.id==='iap-engine')startupError('The server did not deliver iap-bundle-r03.js as a usable JavaScript file. Check the file path or try index-inline.html.');},true);
+setTimeout(function(){startupError('The game JavaScript did not start. Check whether your web host blocks JavaScript or try index-inline.html.');},30000);
+})();
+</script>
+<script id="iap-engine" src="iap-bundle-r03.js"></script>
 </body>
 </html>
