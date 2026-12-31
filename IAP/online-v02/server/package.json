@@ -1,0 +1,18 @@
+{
+  "name": "gliftek-combat-dojo",
+  "version": "0.2.0",
+  "description": "Authoritative multiplayer server for GlifTek Combat Dojo",
+  "main": "server.cjs",
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node --test test/server.test.cjs"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "ws": "8.23.4"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22 <25"
+  }
+}
