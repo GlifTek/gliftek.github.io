@@ -158,3 +158,14 @@ body[data-fighter="graft"] .brand-mark{font-size:19px;letter-spacing:-.07em;padd
 #net-lobby:has(#net-retry:not([hidden])) .net-spinner{display:none}
 .net-buttons{display:flex;gap:8px;justify-content:center}
 #net-lobby .net-buttons button{min-width:108px}
+
+/* Training is the default, while the single-character preview remains available. */
+#mode-switch{grid-template-columns:repeat(3,minmax(0,1fr))}
+#mode-switch button{background:#24382be8;border-color:#9caa8582;color:#f4f2e7}
+#mode-switch button[aria-pressed="true"]{background:linear-gradient(130deg,#74894a,#394b2e);border-color:#c1df9b;color:#fff9e2}
+#mode-switch button#mode-online{background:#3e3024ed;border-color:#b49c7877}
+.vpaneltitle{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.vreset{font:inherit;color:#f3ead7;border:1px solid #a6b58e88;background:#20291e;border-radius:4px;padding:5px 9px;cursor:pointer}
+.vreset:hover{background:#485d37}
+@media(orientation:portrait){#mode-switch button{font-size:11px;min-height:40px}.vreset{min-height:28px}}
+@media(orientation:landscape) and (max-height:520px){.vreset{padding:2px 7px}}

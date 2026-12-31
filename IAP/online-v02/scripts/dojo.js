@@ -419,7 +419,7 @@ function trigger(name){
  poseStart.set(poseNow);if(name==='beam'){const v=camera.position.clone().sub(controls.target);arcCameraAngle=arcCameraManual?null:Math.atan2(v.x,v.z)}action={name,clip,time:0,started:performance.now(),correction,dest:offset.clone().add(tr).add(correction)};setState(name);playFX(name);
 }
 actions.forEach(b=>b.addEventListener('click',()=>trigger(b.dataset.action)));
-window.addEventListener('keydown',e=>{if(duelControl==='versus'||!$('net-lobby').hidden||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!ready)return;const n=Number(e.key);if(duelControl==='select'&&n>=1&&n<=2){e.preventDefault();selectFighter(n===1?'iap':'graft')}else if(duelControl==='graft'&&n>=1&&n<=7){e.preventDefault();triggerGraft(graftNames[n-1])}else if(duelControl==='iap'&&n>=1&&n<=4){e.preventDefault();trigger(['beam','kick','flip','uppercut'][n-1])}else if(e.key.toLowerCase()==='r'){if(duelControl==='graft')graftResetCamera();else if(duelControl==='iap')resetCamera()}else if(e.key==='Escape'&&duelControl!=='select')showSelection()});
+window.addEventListener('keydown',e=>{if(duelControl==='versus'||!$('net-lobby').hidden||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!ready)return;const n=Number(e.key);if(duelControl==='select'&&n>=1&&n<=2){e.preventDefault();chooseFighter(n===1?'iap':'graft')}else if(duelControl==='graft'&&n>=1&&n<=7){e.preventDefault();triggerGraft(graftNames[n-1])}else if(duelControl==='iap'&&n>=1&&n<=4){e.preventDefault();trigger(['beam','kick','flip','uppercut'][n-1])}else if(e.key.toLowerCase()==='r'){if(duelControl==='graft')graftResetCamera();else if(duelControl==='iap')resetCamera()}else if(e.key==='Escape'&&duelControl!=='select')showSelection()});
 function updateBlades(t){if(!action||action.name!=='flip'||!bladeData){bladeGroup.visible=false;return}const f=t*bladeData.fps-bladeData.startFrame;if(f<0||f>bladeData.frames.length-1){bladeGroup.visible=false;return}bladeGroup.visible=true;const i=Math.floor(f),j=Math.min(i+1,bladeData.frames.length-1),u=f-i,a=bladeData.frames[i],b=bladeData.frames[j];for(let k=0;k<bladeObjects.length;k++){const v=a[k],w=b[k],o=bladeObjects[k];o.position.set(v[0]+(w[0]-v[0])*u,v[1]+(w[1]-v[1])*u,v[2]+(w[2]-v[2])*u);o.quaternion.set(...v.slice(3,7)).slerp(new THREE.Quaternion(...w.slice(3,7)),u);o.scale.set(v[7]+(w[7]-v[7])*u,v[8]+(w[8]-v[8])*u,v[9]+(w[9]-v[9])*u);o.position.addScaledVector(action.correction,smooth(t/action.clip.duration));}}
 function updateAction(dt){
  let handOpen=false;
@@ -519,7 +519,7 @@ async function boot(){
  arcData=await json('assets/arc-motion.json');if(arcData.length!==bc.frames)throw Error('Arc Torrent emitter data mismatch');progress('Loading electric discharge…');
  poseNow=new Float32Array(meta.geometry.samples*3);poseTmp=new Float32Array(poseNow.length);poseStart=new Float32Array(poseNow.length);firstIdle=new Float32Array(poseNow.length);handPose=new Float32Array(meta.leftGeometry.samples*3);sample(clipData.idle,0,firstIdle);poseNow.set(firstIdle);setGeo(geom,poseNow);
  await loadGraft();progress('Loading David’s GRAFT…');
- ready=true;window.__IAP_TEST__={get state(){return action?.name||'idle'},get queue(){return queued},get position(){return offset.toArray()},get duration(){return action?.clip.duration??3},get ready(){return ready},get actionTime(){return action?.time||0},get beamVisible(){return !!arcRoot?.visible},get beamStrength(){return arcStrength},get beamDirection(){return arcDirection.toArray()},get audioLoaded(){return Object.keys(fxBuffers)},get whooshVisible(){return !!whooshRoot?.visible},get whooshOpacity(){return whooshOpacity},get whooshReveal(){return whooshReveal},get whooshTip(){return whooshTip.toArray()},trigger};window.__DOJO_TEST__={get fighter(){return duelControl},get graftAction(){return graftAction?.name||'idle'},get graftDuration(){return graftAction?graftDefs[graftAction.name].duration:3},get graftTime(){return graftAction?.time||0},get iapVisible(){return worldRoot.visible},get graftVisible(){return graftRoot.visible},get graftMeshes(){return graftMeshes.map(m=>m.geometry.attributes.position.count)},select:selectFighter,graft:triggerGraft,showSelection};showSelection();$('load-fill').style.width='100%';$('load-text').textContent='Ready';setTimeout(()=>{$('loading').classList.add('done');setTimeout(()=>$('loading').hidden=true,450)},180);
+ ready=true;window.__IAP_TEST__={get state(){return action?.name||'idle'},get queue(){return queued},get position(){return offset.toArray()},get duration(){return action?.clip.duration??3},get ready(){return ready},get actionTime(){return action?.time||0},get beamVisible(){return !!arcRoot?.visible},get beamStrength(){return arcStrength},get beamDirection(){return arcDirection.toArray()},get audioLoaded(){return Object.keys(fxBuffers)},get whooshVisible(){return !!whooshRoot?.visible},get whooshOpacity(){return whooshOpacity},get whooshReveal(){return whooshReveal},get whooshTip(){return whooshTip.toArray()},trigger};window.__DOJO_TEST__={get fighter(){return duelControl},get mode(){return duelMode||pickerMode},get controlledFighter(){return duelMode?duelOwn:null},get match(){return duelView?JSON.parse(JSON.stringify(duelView)):null},get graftAction(){return graftAction?.name||'idle'},get graftDuration(){return graftAction?graftDefs[graftAction.name].duration:3},get graftTime(){return graftAction?.time||0},get iapVisible(){return worldRoot.visible},get graftVisible(){return graftRoot.visible},get graftMeshes(){return graftMeshes.map(m=>m.geometry.attributes.position.count)},select:chooseFighter,preview:selectFighter,graft:triggerGraft,showSelection};showSelection();$('load-fill').style.width='100%';$('load-text').textContent='Ready';setTimeout(()=>{$('loading').classList.add('done');setTimeout(()=>$('loading').hidden=true,450)},180);
 }
 // GRAFT — The Orchard Keeper (character design and original model by David).
 // Original vertex-coloured blockout, optimized without changing proportions.
@@ -530,7 +530,7 @@ const GV=(x,y,z)=>new THREE.Vector3(x,y,z);
 const graftRoot=new THREE.Group();graftRoot.name='GRAFT • The Orchard Keeper';
 let graftRig=null,graftMeshes=[],graftAction=null,graftQueue=null,graftIdle=0,graftRecoil=0,graftImpactSerial=0;
 let graftEyelids=[],graftBlinkAmount=0,graftScionBlinkAmount=0;
-let duelControl='select',graftRecoilAmt=0;
+let duelControl='select',graftRecoilAmt=0,pickerMode='practice';
 const graftDefs={
  twig:{name:'Twig Jab',desc:'Long root-fist poke',duration:.95,impact:.30},
  thorn:{name:'Thorn Reach',desc:'Lunging root claw',duration:1.65,impact:.65},
@@ -910,7 +910,7 @@ function showSelection(){
  if(!ready)return;if(duelControl==='versus'||netSocket||!$('net-lobby').hidden)leaveVersus();stopFighters();duelControl='select';document.body.dataset.fighter='select';
  worldRoot.visible=false;graftRoot.visible=false;contactShadow.visible=false;
  $('chooser').hidden=false;$('change-fighter').hidden=true;document.querySelector('.state-box').hidden=true;document.querySelector('.lower-ui').hidden=true;
- $('brand-mark').textContent='DOJO';$('brand-sub').textContent='Choose a fighter';
+ $('brand-mark').textContent='DOJO';$('brand-sub').textContent='Choose a fighter';setPickerMode('practice');
  // Subdued view of the dojo itself behind the selection panel.
  controls.target.set(0,1.25,0);camera.position.set(0,2.4,5.4);controls.update();
 }
@@ -923,8 +923,20 @@ function selectFighter(w){
  $('brand-mark').textContent=w==='iap'?'IAP':'GRAFT';$('brand-sub').textContent=w==='iap'?'Intelligent Alien Pachyderm':'The Orchard Keeper • by David';
  if(w==='graft'){showGraftState();graftResetCamera()}else{setState('idle');controls.target.set(0,.62,.04);resetCamera()}
 }
-$('choose-iap').addEventListener('click',()=>selectFighter('iap'));
-$('choose-graft').addEventListener('click',()=>selectFighter('graft'));
+function setPickerMode(mode){
+ pickerMode=mode;
+ $('mode-practice').setAttribute('aria-pressed',String(mode==='practice'));
+ $('mode-preview').setAttribute('aria-pressed',String(mode==='preview'));
+ $('selection-hint').textContent=mode==='practice'?'Choose your fighter. The other fighter stays in place and takes damage.':'Choose a fighter to preview their moves on their own.';
+}
+function chooseFighter(id){
+ if(!ready||!['iap','graft'].includes(id))return;
+ if(pickerMode==='preview')selectFighter(id);else startVersus('practice',id);
+}
+$('mode-practice').addEventListener('click',()=>setPickerMode('practice'));
+$('mode-preview').addEventListener('click',()=>setPickerMode('preview'));
+$('choose-iap').addEventListener('click',()=>chooseFighter('iap'));
+$('choose-graft').addEventListener('click',()=>chooseFighter('graft'));
 $('change-fighter').addEventListener('click',showSelection);
 
 // GRAFT uses the same orbit controls as IAP, with framing adjusted for his
@@ -967,6 +979,7 @@ const held={iap:new Set(),graft:new Set()};
 const clearHeld=()=>{held.iap.clear();held.graft.clear();document.querySelectorAll('.vheld').forEach(b=>b.classList.remove('vheld'))};
 const vStatus=s=>{$('net-status').textContent=s};
 function vInput(id){
+ if(duelMode==='practice'&&id!==duelOwn)return duelCleanInput(null);
  const s=held[id];return duelCleanInput({x:+s.has('right')-+s.has('left'),z:+s.has('down')-+s.has('up'),guard:s.has('guard')});
 }
 function vInputSend(force=false){
@@ -997,7 +1010,10 @@ function vBuildControls(){
  const root=$('match-controls');root.replaceChildren();
  for(const id of duelMode==='local'?['iap','graft']:[duelOwn]){
   const panel=document.createElement('section');panel.className='vpanel '+id;
-  const title=document.createElement('div');title.className='vpaneltitle';title.textContent=duelName(id)+(duelMode==='local'?(id==='iap'?' · P1':' · P2'):' · YOU');panel.append(title);
+  const title=document.createElement('div');title.className='vpaneltitle';title.textContent=duelName(id)+(duelMode==='local'?(id==='iap'?' · P1':' · P2'):' · YOU');
+  if(duelMode==='practice'){
+   const reset=document.createElement('button');reset.type='button';reset.className='vreset';reset.textContent='Reset training';reset.addEventListener('click',()=>{if(duelMode==='practice'&&duel)vResetPresentation(duel.newRound())});title.append(reset);
+  }panel.append(title);
   const row=document.createElement('div');row.className='vpanelrow';
   const pad=document.createElement('div');pad.className='vpad';
   const bindHold=(b,dir)=>{
@@ -1022,14 +1038,14 @@ function vResetPresentation(s){
  $('match-result').hidden=true;$('match-phase').hidden=false;$('rematch').disabled=false;
 }
 function startVersus(mode,own='iap',s=null){
- audioUnlock();duelMode=mode;duelOwn=own;duel=mode==='online'?null:createDuelEngine();duelSnapshots=[];duelRTT=null;duelLastInput=duelLastPing=0;
+ audioUnlock();duelMode=mode;duelOwn=own;duel=mode==='online'?null:createDuelEngine(mode==='practice'?{practiceFighter:own}:undefined);duelSnapshots=[];duelRTT=null;duelLastInput=duelLastPing=0;
  vResetPresentation(s||duel.state);if(mode==='online'){duelSnapshots.push(s);duelRecvAt=performance.now()}
  duelControl='versus';document.body.dataset.fighter='versus';
  worldRoot.visible=graftRoot.visible=contactShadow.visible=true;
  $('chooser').hidden=true;$('net-lobby').hidden=true;$('change-fighter').hidden=false;
  document.querySelector('.state-box').hidden=true;document.querySelector('.lower-ui').hidden=true;
- $('match-hud').hidden=false;$('match-controls').hidden=false;$('match-status').textContent=mode==='local'?'LOCAL · TWO PLAYERS':'ONLINE · '+duelName(own);
- $('brand-mark').textContent='VS';$('brand-sub').textContent='Combat prototype';vBuildControls();
+ $('match-hud').hidden=false;$('match-controls').hidden=false;$('match-status').textContent=mode==='practice'?'TRAINING':mode==='local'?'LOCAL · TWO PLAYERS':'ONLINE · '+duelName(own);
+ $('brand-mark').textContent='VS';$('brand-sub').textContent=mode==='practice'?duelName(own)+' vs '+duelName(duelOther(own))+' · training':'Combat prototype';vBuildControls();
  controls.minDistance=3.0;controls.maxDistance=6.1;camera.fov=camera.aspect<.85?64:42;camera.updateProjectionMatrix();
  controls.target.set(0,1.14,0);camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(camera.aspect<.85?1.0:.15,.30,1).normalize(),5.25);controls.update();
 }
@@ -1063,10 +1079,13 @@ function vRenderIAP(p,s){
   action=null;bladeGroup.visible=false;setArcVisible(false);setWhooshVisible(false);
   sample(clipData.idle,(s.tick/60)%clipData.idle.duration,poseNow);
   const stride=Math.min(1,Math.hypot(p.vx,p.vz)/1.2),guard=p.guard?.035:0;
+  // A grounded, upper-body recoil; the feet and target's world position stay fixed.
+  const recoil=p.stun?Math.max(Math.sin(Math.PI*clamp(p.stun/28,0,1)),p.flash/12):0;
   for(let i=0;i<poseNow.length;i+=3){
    const y=poseNow[i+1],side=poseNow[i]*GD.z-poseNow[i+2]*GD.x,phase=p.step+(side>0?0:Math.PI),w=Math.max(0,1-y/.42);
    poseNow[i+1]+=stride*w*.055*Math.max(0,Math.sin(phase))-guard*Math.min(1,y/.4);
-   const step=stride*w*.045*Math.sin(phase);poseNow[i]+=step*GD.x;poseNow[i+2]+=step*GD.z;
+   const step=stride*w*.045*Math.sin(phase),upper=smooth((y-.18)/.9),lean=.14*upper*recoil;
+   poseNow[i]+=(step-lean)*GD.x;poseNow[i+2]+=(step-lean)*GD.z;poseNow[i+1]-=.045*upper*recoil;
   }
  }
  hand.visible=open;body.material[closedHandMatIndex].visible=!open;setGeo(geom,poseNow);
@@ -1093,15 +1112,17 @@ function vCamera(s,dt){
 function vHUD(s){
  for(const id of ['iap','graft']){
   const p=s.players[id];$('hp-'+id).style.width=p.hp+'%';$('hpnum-'+id).textContent=Math.ceil(p.hp);
-  $('move-'+id).textContent=p.move?duelMoveName(id,p.move):p.guard?'GUARD':p.stun?'RECOVERING':'READY';
+  const state=p.move?duelMoveName(id,p.move):p.guard?'GUARD':p.stun?'HIT · RECOVERING':'READY';
+  $('move-'+id).textContent=duelMode==='practice'?(id===duelOwn?'YOU · ':'TARGET · ')+state:state;
  }
- $('match-clock').textContent=Math.ceil(s.remaining/60);
+ $('match-clock').textContent=duelMode==='practice'?'∞':Math.ceil(s.remaining/60);
+ $('match-clock').setAttribute('aria-label',duelMode==='practice'?'No time limit':'Time remaining');
  const phase=$('match-phase');phase.hidden=s.phase==='fight';phase.textContent=s.phase==='countdown'?Math.max(1,Math.ceil(s.count/60)):s.phase==='over'?(s.remaining<=0?'TIME':'K.O.'):'';
  if(s.phase==='over'){
   if($('match-result').hidden){$('match-result').hidden=false;$('result-title').textContent=s.winner==='draw'?'DRAW':duelName(s.winner)+' WINS';$('rematch').textContent='Rematch'}
  }else $('match-result').hidden=true;
  for(const b of document.querySelectorAll('.vmove')){const p=s.players[b.dataset.vid];b.disabled=s.phase!=='fight'||!!p.move||p.guard||p.stun>0}
- $('match-status').textContent=duelMode==='local'?'LOCAL · TWO PLAYERS':'ONLINE · '+duelName(duelOwn)+(duelRTT===null?'':' · '+Math.round(duelRTT)+' ms');
+ $('match-status').textContent=duelMode==='practice'?'TRAINING':duelMode==='local'?'LOCAL · TWO PLAYERS':'ONLINE · '+duelName(duelOwn)+(duelRTT===null?'':' · '+Math.round(duelRTT)+' ms');
 }
 function vReceiveSnapshot(s){
  if(!validateDuelSnapshot(s))return;
@@ -1121,7 +1142,7 @@ function updateVersus(dt){
   while(duelAccumulator>=DUEL_DT){duelAccumulator-=DUEL_DT;duel.step()}
   duelView=duel.state;
  }
- if(duelMode!=='local'&&now-duelLastPing>2000){duelLastPing=now;vSend(netSocket,{t:'ping',at:now})}
+ if(duelMode==='online'&&now-duelLastPing>2000){duelLastPing=now;vSend(netSocket,{t:'ping',at:now})}
  const s=duelView;if(!s)return;
  vRenderIAP(s.players.iap,s);vRenderGraft(s.players.graft,s,dt);
  for(const e of s.events){if(!e||!Number.isInteger(e.id)||e.id<=duelEvent)continue;duelEvent=e.id;if(e.type==='hit'&&Number.isFinite(e.x)&&Number.isFinite(e.z)){impactFx(new THREE.Vector3(e.x,0.91,e.z),e.move==='beam'?'beam':e.blocked?'wood':e.move==='slam'?'slam':'wood');gSound(e.blocked?'wood':e.move)}}

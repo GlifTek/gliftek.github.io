@@ -28,20 +28,24 @@ function duelCleanInput(v){
  const z=typeof v?.z==='number'&&Number.isFinite(v.z)?duelLimit(v.z,-1,1):0;
  const l=Math.max(1,Math.hypot(x,z));return {x:x/l,z:z/l,guard:v?.guard===true};
 }
-function createDuelEngine(){
+function createDuelEngine({practiceFighter=null}={}){
+ // Training has one controlled fighter and an anchored, defenseless opponent.
+ const practice=Object.hasOwn(DUEL_MOVES,practiceFighter)?practiceFighter:null;
+ const target=practice?duelOther(practice):null;
  const input={iap:{x:0,z:0,guard:false},graft:{x:0,z:0,guard:false}};
  const commands={iap:null,graft:null};
  let S,serial=0,eventSerial=0,round=0;
  function newRound(){
   round++;commands.iap=commands.graft=null;input.iap=duelCleanInput(null);input.graft=duelCleanInput(null);
   const make=(id,x,yaw)=>({id,x,z:0,yaw,hp:100,vx:0,vz:0,guard:false,stun:0,move:null,moveTick:0,moveId:0,hit:false,flash:0,step:0});
-  S={v:DUEL_VER,round,tick:0,phase:'countdown',count:180,remaining:90*DUEL_HZ,winner:null,players:{iap:make('iap',-1.12,Math.PI/2),graft:make('graft',1.12,-Math.PI/2)},events:[]};
+  const startDistance=practice ? .55 : 1.12;
+  S={v:DUEL_VER,round,tick:0,phase:'countdown',count:180,remaining:90*DUEL_HZ,winner:null,players:{iap:make('iap',-startDistance,Math.PI/2),graft:make('graft',startDistance,-Math.PI/2)},events:[]};
   return S;
  }
  function pushEvent(e){S.events.push({...e,id:++eventSerial,tick:S.tick});if(S.events.length>12)S.events.shift()}
- function setInput(id,v){if(input[id])input[id]=duelCleanInput(v)}
+ function setInput(id,v){if(Object.hasOwn(input,id))input[id]=duelCleanInput(id===target?null:v)}
  function attack(id,m){
-  if(!Object.hasOwn(DUEL_MOVES,id)||!Object.hasOwn(DUEL_MOVES[id],m)||S.phase!=='fight')return false;
+  if(id===target||!Object.hasOwn(DUEL_MOVES,id)||!Object.hasOwn(DUEL_MOVES[id],m)||S.phase!=='fight')return false;
   // One pending command per fighter, and no buffered attacks from a blocked/stunned fighter.
   const p=S.players[id];if(p.move||p.guard||p.stun>0||commands[id])return false;
   commands[id]=m;return true;
@@ -58,6 +62,7 @@ function createDuelEngine(){
    const p=P[id],o=P[duelOther(id)],i=input[id],oldx=p.x,oldz=p.z;
    if(p.stun>0)p.stun--;if(p.flash>0)p.flash--;
    if(!p.move)p.yaw=Math.atan2(o.x-p.x,o.z-p.z);
+   if(id===target){p.guard=false;p.vx=p.vz=0;commands[id]=null;continue}
    p.guard=!p.move&&!p.stun&&i.guard;
    if(commands[id]){
     const m=commands[id];commands[id]=null;
@@ -82,9 +87,10 @@ function createDuelEngine(){
   function separate(){
    const a=P.iap,b=P.graft,dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);
    // Broad-phase body radii: approximate, deliberately adjustable.
-   if(l<1.00){const nx=l>.00001?dx/l:1,nz=l>.00001?dz/l:0,k=(1.00-l)/2;
-    a.x=duelLimit(a.x-nx*k,-2.25,2.25);a.z=duelLimit(a.z-nz*k,-1.65,1.65);
-    b.x=duelLimit(b.x+nx*k,-2.25,2.25);b.z=duelLimit(b.z+nz*k,-1.65,1.65);
+   if(l<1.00){const nx=l>.00001?dx/l:1,nz=l>.00001?dz/l:0,k=1.00-l;
+    const ak=target==='iap'?0:target==='graft'?k:k/2,bk=target==='graft'?0:target==='iap'?k:k/2;
+    a.x=duelLimit(a.x-nx*ak,-2.25,2.25);a.z=duelLimit(a.z-nz*ak,-1.65,1.65);
+    b.x=duelLimit(b.x+nx*bk,-2.25,2.25);b.z=duelLimit(b.z+nz*bk,-1.65,1.65);
    }
   }
   separate();
@@ -102,8 +108,10 @@ function createDuelEngine(){
   }
   for(const h of hits){
    const o=P[h.def];o.hp=Math.max(0,o.hp-h.damage);o.stun=Math.max(o.stun,Math.round(h.stun*DUEL_HZ));o.flash=h.blocked?6:10;
-   o.x=duelLimit(o.x+h.nx*h.knock,-2.25,2.25);o.z=duelLimit(o.z+h.nz*h.knock,-1.65,1.65);
-   o.vx=h.nx*(h.blocked?.25:.8);o.vz=h.nz*(h.blocked?.25:.8);
+   if(o.id!==target){
+    o.x=duelLimit(o.x+h.nx*h.knock,-2.25,2.25);o.z=duelLimit(o.z+h.nz*h.knock,-1.65,1.65);
+    o.vx=h.nx*(h.blocked?.25:.8);o.vz=h.nz*(h.blocked?.25:.8);
+   }else{o.vx=o.vz=0}
    pushEvent({type:'hit',attacker:h.id,defender:h.def,move:h.move,blocked:h.blocked,damage:h.damage,x:o.x,z:o.z});
   }
   separate();
@@ -111,7 +119,7 @@ function createDuelEngine(){
    if(p.move&&p.moveTick>=Math.ceil(DUEL_MOVES[p.id][p.move].duration*DUEL_HZ)){p.move=null;p.moveTick=0;p.hit=false;p.vx=p.vz=0}
    if(!p.move){const o=P[duelOther(p.id)];p.yaw=Math.atan2(o.x-p.x,o.z-p.z)}
   }
-  S.remaining=Math.max(0,S.remaining-1);
+  if(!practice)S.remaining=Math.max(0,S.remaining-1);
   if(P.iap.hp<=0||P.graft.hp<=0||S.remaining===0)over(P.iap.hp===P.graft.hp?'draw':P.iap.hp>P.graft.hp?'iap':'graft');
   return S;
  }
