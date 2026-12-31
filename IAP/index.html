@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#141915">
+<title>IAP Combat Dojo</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<main id="arena" aria-label="IAP combat training arena">
+  <canvas id="view" aria-label="Interactive three-dimensional Japanese dojo. Drag to orbit the character, scroll or pinch to zoom."></canvas>
+  <div id="loading" role="status"><div class="load-inner"><div class="mark">IAP<span>·</span></div><div class="load-title">Preparing the dojo</div><div class="load-track"><div id="load-fill"></div></div><div id="load-text">Loading original character…</div></div></div>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">IAP</span><div><h1>Combat Dojo</h1><span class="brand-sub">Intelligent Alien Pachyderm</span></div></div>
+    <div class="tools">
+      <button class="small-btn" id="music" title="Toggle music" aria-label="Toggle music" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/></svg><span>Music</span></button>
+      <button class="small-btn" id="mute" title="Toggle action sound" aria-label="Toggle action sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4zM16 9q3 3 0 6m3-9q6 6 0 12"/></svg><span>Sound</span></button>
+      <button class="small-btn" id="fullscreen" title="Fullscreen" aria-label="Enter fullscreen"><svg id="full-icon" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg><span id="full-label">Fullscreen</span></button>
+    </div>
+  </header>
+  <aside class="state-box" aria-live="polite"><div class="state-line"><span class="state-dot"></span><span id="state-label">Combat ready</span></div><div id="state-sub">Breathing loop</div><div class="state-progress"><div id="state-progress-fill"></div></div><div id="queued" hidden></div></aside>
+  <div class="camera-tools" aria-label="Camera controls">
+    <div class="camera-label">CAMERA</div>
+    <div class="camera-row"><button id="orbit-left" aria-label="Orbit camera left" title="Orbit left"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 1 1 8M4 9V3m0 6h6"/></svg></button><button id="orbit-right" aria-label="Orbit camera right" title="Orbit right"><svg viewBox="0 0 24 24"><path d="M20 9a8 8 0 1 0-1 8m1-8V3m0 6h-6"/></svg></button></div>
+    <div class="camera-row"><button id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5m-10-13v6m-3-3h6"/></svg></button><button id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5m-10-10h6"/></svg></button></div>
+    <button id="reset-camera" class="camera-wide" aria-label="Reset camera" title="Reset camera"><svg viewBox="0 0 24 24"><path d="M12 3v4m0 10v4M3 12h4m10 0h4"/><circle cx="12" cy="12" r="5"/></svg><span>Reset view</span></button>
+    <button id="center-character" class="camera-wide" aria-label="Return character to center" title="Return character to center"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6zM12 3v6m0 6v6M3 12h6m6 0h6"/></svg><span>Center IAP</span></button>
+  </div>
+  <div class="lower-ui">
+    <div class="hint" id="gesture-hint">Drag to orbit <span>·</span> Scroll to zoom</div>
+    <section class="actions" aria-label="Combat animation controls">
+      <button data-action="idle" class="action selected" aria-pressed="true"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="M3 16h5l3-7 5 14 4-11 3 4h6"/></svg></span><span class="action-text"><b>Combat Ready</b><small>Idle</small></span><kbd>1</kbd></button>
+      <button data-action="kick" class="action"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="M5 24c6-1 12-6 14-12m-4-6 3 5 7 1 3-4M10 10l5 4-4 5m8-7L8 27"/></svg></span><span class="action-text"><b>Whiplash</b><small>Roundhouse kick</small></span><kbd>2</kbd></button>
+      <button data-action="flip" class="action power"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="M16 4a12 12 0 1 1-12 12M16 4l-2 6 8-3M3 12l4-2 0 5m19 4-2 5 5-1M12 27l-4-3 1 5"/><path d="m13 12 5-2 4 5-3 6-6 1-4-5z"/></svg></span><span class="action-text"><b>Razor Cyclone</b><small>Chainsaw flip</small></span><kbd>3</kbd></button>
+      <button data-action="uppercut" class="action power"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="m9 24 3-7-3-3 2-5 4-2 2 2 3-1 3 3-1 5-5 3-2 7zM22 5l3-3m1 9 4-1M5 6l3 3"/></svg></span><span class="action-text"><b>Titan Uppercut</b><small>Power punch</small></span><kbd>4</kbd></button>
+    </section>
+    <div class="footer-line"><span>Character animation test</span><span id="fps">— FPS</span></div>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <div id="error" role="alert" hidden><h2>Unable to start the dojo</h2><p id="error-text"></p><button onclick="location.reload()">Try again</button></div>
+</main>
+<script type="module" src="game.js?v=2"></script>
+</body>
+</html>
