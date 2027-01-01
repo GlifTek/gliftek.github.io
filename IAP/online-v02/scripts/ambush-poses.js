@@ -1,3 +1,39 @@
+// Climb choreography in 60 Hz ticks. The engine still owns the original
+// run/climb/anticipation/bite timings; only this visual climb is changed.
+// Each entry is [reachStart, plantTick, GRAFT mesh part, welded skin vertex].
+// Grip vertices were fitted to the posed original GRAFT mesh, not a ladder prop.
+// Right hand, left hand, right foot, left foot respectively.
+const IAP_CLIMB_TRACKS=[
+ [[0,10,0,2917],[22,32,2,1556],[44,54,2,5577],[66,76,1,11017],[83,94,1,10974]],
+ [[5,16,0,1033],[33,43,2,37],[55,65,1,5931],[77,87,1,8783]],
+ [[8,19,0,658],[30,41,0,2911],[52,63,1,3531],[74,85,0,13021]],
+ [[19,30,0,859],[41,52,0,991],[63,74,1,1329],[85,94,2,1986]]
+];
+const IAP_CLIMB_BEATS=[
+ [0,0,-.96],[10,.025,-.71],[18,.13,-.60],[29,.28,-.62],
+ [40,.41,-.61],[51,.55,-.56],[62,.69,-.49],[73,.81,-.39],
+ [84,.91,-.30],[94,.98,-.22],[102,1,null]
+];
+function iapClimbEase(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
+function sampleIAPClimb(stageTick){
+ const tick=Math.max(0,Math.min(102,stageTick));
+ let i=0;while(i<IAP_CLIMB_BEATS.length-2&&tick>IAP_CLIMB_BEATS[i+1][0])i++;
+ const a=IAP_CLIMB_BEATS[i],b=IAP_CLIMB_BEATS[i+1],u=iapClimbEase((tick-a[0])/(b[0]-a[0]));
+ const settle=iapClimbEase((tick-94)/8);
+ const tracks=IAP_CLIMB_TRACKS.map(track=>{
+  let prev=null;
+  for(const grip of track){
+   if(tick<grip[0])return {from:prev,to:prev,u:1,arc:0,planted:!!prev};
+   if(tick<grip[1]){
+    const phase=(tick-grip[0])/(grip[1]-grip[0]);
+    return {from:prev,to:grip,u:iapClimbEase(phase),arc:Math.sin(Math.PI*phase)**2,planted:false};
+   }
+   prev=grip;
+  }
+  return {from:prev,to:prev,u:1,arc:0,planted:!!prev};
+ });
+ return {tick,rise:a[1]+(b[1]-a[1])*u,depthA:a[2],depthB:b[2],depthMix:u,blend:iapClimbEase(tick/86),settle,tracks};
+}
 // IAP Scion Ambush — original geometry, length-preserving climb, chomp and knockout choreography.
 // All coordinates are in the original cached pose's anatomical frame:
 // x = side, y = up, z = forward. Existing attacks retain their baked meshes.
@@ -122,7 +158,8 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   const progress=climb?cap(aState.stageTick/(aState.climbTicks||102)):anticipate||bite?1:leaving?1-cap(aState.stageTick/(counter?56:40)):0;
   const stride=Math.sin(t*18),hold=climb?ease(progress):anticipate||bite?1:leaving?ease(progress)*aState.fromLift:0;
   const runBlend=run?ease(t/.12)*(1-ease((t-(aState.runTicks/60-.15))/.15)):0;
-  const climbBlend=climb?ease(progress*2.8):anticipate||bite?1:leaving?ease(progress)*Math.min(1,(aState.fromLift||0)*2):0;
+  const ladder=climb?motion.climb:null;
+  const climbBlend=climb?(ladder?ladder.frame.blend:ease(progress*2.8)):anticipate||bite?1:leaving?ease(progress)*Math.min(1,(aState.fromLift||0)*2):0;
   const hop=motion.hop||0,wind=motion.wind||0,contact=motion.contact||0,arch=motion.arch||0,land=motion.land||0;
   const victory=win?ease(t/.33):0,pump=win?.5+.5*Math.sin(t*7.6):0;
   // Bend the whole torso toward the stalk. The head shares its torso parent;
@@ -131,7 +168,7 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   const torsoQ=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),pitch);
   transforms[0].copy(pivotMatrix(torsoPivot,torsoQ,V(0,-.022*climbBlend-.025*victory*pump,.012*climbBlend)));
   const inTorso=p=>p.applyMatrix4(transforms[0]);
-  for(const c of chains){
+  for(const [index,c] of chains.entries()){
    const [, ,end]=c.j,sign=c.front?1:-1;
    let goal=end.clone(),pole=c.pole.clone(),fp=0;
    if(run){
@@ -149,6 +186,23 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
     }else{
      const g=inTorso(V(sign*.12,.125+.115*Math.max(0,-sign*step)+.07*hold+.07*hop,.20+.06*hold));
      goal.lerp(g,grasp);pole.lerp(inTorso(V(sign*.27,.24,.28)),grasp);fp=.52*grasp;
+    }
+    if(ladder){
+     // A fixed point on the animated skin is the goal while planted.
+     // The released limb lifts rearward and outward before finding the next grip.
+     const F=ladder.frame,step=F.tracks[index];
+     const contact=grip=>grip?ladder.contact(grip,sign,c.arm):ladder.start(end,index);
+     const from=contact(step.from),to=contact(step.to);
+     const target=from.lerp(to,step.u);
+     target.x+=sign*(c.arm?.050:.075)*step.arc;
+     target.y+=(c.arm?.030:.060)*step.arc;
+     target.z-= (c.arm?.075:.090)*step.arc;
+     // Keep elbows and knees out to either side; then draw them in during
+     // the pull. All joints use the original segment lengths.
+     goal.copy(target.lerp(goal,F.settle));
+     const bend=inTorso(V(sign*(c.arm?.42:.34),c.arm?.65:.28,c.arm?.12:.18));
+     pole.copy(c.pole).lerp(bend,ease(F.tick/12));
+     fp=c.arm?0:mix((step.from||step.to?(.65-.42*step.arc)*(!step.from?step.u:1):0),.52,F.settle);
     }
     if(leaving){const tuck=Math.sin(Math.PI*(1-progress))*(counter?.9:.45);goal.y+=tuck*(c.arm?.06:.13);goal.z-=tuck*.045}
    }else if(ko){
@@ -186,5 +240,9 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   // the ENTIRE character on the stem with this reference, never its neck.
   return V(anchor.x*right.x+anchor.z*fwd.x,anchor.y,anchor.x*right.z+anchor.z*fwd.z);
  }
- return {render,canonical:p=>V(p.dot(right),p.y,p.dot(fwd))};
+ const canonical=p=>V(p.dot(right),p.y,p.dot(fwd));
+ const model=p=>V(p.x*right.x+p.z*fwd.x,p.y,p.x*right.z+p.z*fwd.z);
+ const climbAnchor=()=>model(mouth.clone().applyMatrix4(pivotMatrix(headPivot,new THREE.Quaternion().setFromAxisAngle(V(1,0,0),-.14))).applyMatrix4(pivotMatrix(torsoPivot,new THREE.Quaternion().setFromAxisAngle(V(1,0,0),.88),V(0,-.022,.012))));
+ const jointTips=()=>chains.map(c=>model(c.j[2].clone().applyMatrix4(transforms[c.id+2])));
+ return {render,canonical,model,climbAnchor,jointTips};
 }

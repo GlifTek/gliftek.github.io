@@ -1,0 +1,79 @@
+const fs=require('node:fs'),vm=require('node:vm'),zlib=require('node:zlib'),assert=require('node:assert/strict');
+const test=require('node:test'),path=require('node:path');
+const base=path.join(__dirname,'../')+'/',src=fs.readFileSync(base+'scripts/three-orbit.js','utf8'),combat=fs.readFileSync(base+'scripts/combat.js','utf8'),rigSrc=fs.readFileSync(base+'scripts/ambush-poses.js','utf8'),dojo=fs.readFileSync(base+'scripts/dojo.js','utf8');
+const gun=p=>zlib.gunzipSync(fs.readFileSync(base+p));
+const meta=JSON.parse(gun('models/metadata.json.gz')),g=meta.geometry,n=g.samples*3;
+function pose(file,frame,step){
+ const bytes=gun(file),cnt=bytes.length/2,arr=new Int16Array(n),out=new Int16Array(n);
+ for(let f=0;f<=frame;f++){const base=f*n;for(let k=0;k<n;k++){let u=bytes[base+k]|bytes[cnt+base+k]<<8,v=(u>>>1)^-(u&1);arr[k]=v+(k>=3?arr[k-3]:0);out[k]+=arr[k]}}
+ return Float32Array.from(out,x=>x*step)
+}
+const rest=pose('animations/idle.motion.gz',0,.00015),beam=pose('animations/beam-core.motion.gz',22,.00015);
+const raw=gun('models/iap.mesh.gz'),map=new Uint32Array(g.renderVertices),indices=new Uint32Array(g.indices);
+for(let i=0;i<map.length;i++)map[i]=raw.readUInt32LE(i*4);for(let i=0;i<indices.length;i++)indices[i]=raw.readUInt32LE(g.renderVertices*12+i*4);
+const geo={map,geometry:{groups:g.groups.map(([start,count,materialIndex])=>({start,count,materialIndex})),index:{array:indices}}};
+const slice=(a,b)=>dojo.slice(dojo.indexOf(a),dojo.indexOf(b,dojo.indexOf(a)));
+const script=src+'\n'+combat+'\n'+rigSrc+'\n'+`
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+let ambushRig,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,versusGraftStep=0,versusGraftPhase=0;
+const scene=new THREE.Scene(),worldRoot=new THREE.Group(),contactShadow={position:new THREE.Vector3(),material:{opacity:1}},body={material:Array.from({length:12},()=>new THREE.MeshStandardMaterial())},hand={},bladeGroup={},closedHandMatIndex=9;scene.add(worldRoot);
+let poseNow=new Float32Array(rest.length),action=null,duelMoveSeen={iap:0,graft:0},geom=geo;
+const setGeo=()=>{},setArcVisible=()=>{},setWhooshVisible=()=>{},gSound=()=>{},stepEffects=()=>{},createGraftEffects=()=>{},sample=(clip,t,p)=>p.set(rest),clipData={idle:{}};
+const gunzip=()=>Promise.resolve(graftBytes);
+`+slice('const GD=','let gFx,gFxTime')+'\n'+slice('function vFlashFighter','function vRenderIAP')+'\n'+slice('function gFacing','function vCamera')+`
+async function init(){
+ await loadGraft();ambushRig=createIAPAmbushRig(THREE,rest,beam,geo,GD);duelControl='versus';return true;
+}
+function shot(s){
+ vRenderGraft(s.players.graft,s,1/60);
+ vRenderAmbushIAP(s.players.iap,s);
+ worldRoot.updateMatrixWorld(true);graftRoot.updateMatrixWorld(true);
+ const frame=sampleIAPClimb(s.ambush.stageTick),dir=gFacing(),right=new THREE.Vector3(dir.z,0,-dir.x);
+ const tips=ambushRig.jointTips().map(v=>worldRoot.localToWorld(v));
+ const errors=frame.tracks.map((track,i)=>{
+  if(!track.planted||frame.settle||!track.to)return 0;
+  const g=track.to,arm=i<2,side=i%2===0?1:-1,mesh=graftMeshes[g[2]];
+  const expected=mesh.localToWorld(mesh.getVertexPosition(g[3],new THREE.Vector3()));
+  expected.addScaledVector(right,side*(arm?.018:.025)).addScaledVector(dir,-.045);if(!arm)expected.y+=.018;
+  return tips[i].distanceTo(expected);
+ });
+ return {errors,finite:poseNow.every(Number.isFinite),floor:vIAPFloor(poseNow),position:worldRoot.position.toArray(),pose:poseNow.slice()};
+}
+;({init,shot,THREE,DUEL_AMBUSH,sampleIAPClimb,IAP_CLIMB_TRACKS});
+`;
+const bytes=gun('models/graft.mesh.gz'),graftBytes=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+const api=vm.runInNewContext(script,{console,performance,rest,beam,geo,graftBytes,document:{querySelectorAll:()=>[]}});
+const p=(id,x,z,yaw)=>({id,x,z,yaw,hp:100,step:0,stun:0,flash:0,vx:0,vz:0,move:null});
+const S={tick:500,ambush:null,finish:null,winner:null,players:{iap:p('iap',0,-.72,0),graft:p('graft',0,0,0)}};
+
+test('climb alternates right then left foot with planted periods and distinct release arcs',()=>{
+ const tracks=api.IAP_CLIMB_TRACKS;
+ const placements=[...tracks[2].map(g=>[g[1],2]),...tracks[3].map(g=>[g[1],3])].sort((a,b)=>a[0]-b[0]);
+ assert.equal(placements.length,8);
+ assert.deepEqual(placements.map(x=>x[1]),[2,3,2,3,2,3,2,3]);
+ for(const k of [10,20,30,40,50,60,70,80,90]){
+  const f=api.sampleIAPClimb(k);assert(f.tracks.some(x=>x.planted));
+  assert(f.rise>=api.sampleIAPClimb(k-1).rise);
+ }
+ assert.equal(api.sampleIAPClimb(102).settle,1);
+});
+test('actual original skinned GRAFT and IAP meshes retain limb contact through the ladder climb',async()=>{
+ await api.init();
+ // Test two facings and different idle phases, with no reliance on a previous frame.
+ let max=0;
+ for(const yaw of [0,1.4]){
+  S.players.graft.yaw=yaw;S.players.iap.yaw=yaw;
+  S.players.iap.x=-.96*Math.sin(yaw);S.players.iap.z=-.96*Math.cos(yaw);
+  for(let k=0;k<=102;k+=2){
+   S.tick=500+k+(yaw?109:0);
+   S.ambush={stage:'climb',stageTick:k,lift:k/102,vault:0};
+   const x=api.shot(S);assert(x.finite);assert(x.floor>-.004,'IAP floor penetration at '+k);
+   max=Math.max(max,...x.errors);
+  }
+ }
+ assert(max<.037,'maximum planted grip error: '+max);
+ // The climb ends at the exact same body-to-stem reference as the preserved bite.
+ S.ambush={stage:'climb',stageTick:102,lift:1,vault:0};const end=api.shot(S);
+ S.ambush={stage:'anticipate',stageTick:0,lift:1,vault:0};const next=api.shot(S);
+ assert(Math.hypot(...end.position.map((x,i)=>x-next.position[i]))<.03);
+});

@@ -1195,17 +1195,46 @@ const stemContact=()=>graftRig.neck.localToWorld(new THREE.Vector3(0,.084,-.082)
 function vRenderAmbushIAP(p,s){
  const A=s.ambush,t=A.stageTick/60,m=duelAmbushChomp(A),yaw=p.yaw-Math.atan2(GD.x,GD.z);
  worldRoot.rotation.set(0,yaw,0);worldRoot.scale.setScalar(1);
+ // The climb is positioned by individual planted grips, not the old
+ // continuous interpolation toward the stem.
+ if(A.stage==='climb'){
+  const F=sampleIAPClimb(A.stageTick/DUEL_AMBUSH.climb*102),dir=gFacing(),right=new THREE.Vector3(dir.z,0,-dir.x),origin=graftRoot.position.clone().addScaledVector(dir,-.96);
+  origin.y=0;
+  const end=stemContact().sub(ambushRig.climbAnchor().applyQuaternion(worldRoot.quaternion));
+  const tail=end.clone().sub(graftRoot.position),endDepth=tail.dot(dir);
+  const depth=glerp(F.depthA??endDepth,F.depthB??endDepth,F.depthMix);
+  const shift=tail.dot(right)*F.rise+.013*Math.sin(F.tick*Math.PI/11)*Math.sin(Math.PI*F.tick/102);
+  const pos=graftRoot.position.clone().addScaledVector(dir,depth).addScaledVector(right,shift);pos.y=end.y*F.rise;
+  worldRoot.position.copy(pos);worldRoot.updateMatrixWorld(true);
+  const local=v=>ambushRig.canonical(worldRoot.worldToLocal(v));
+  const climbing={frame:F,
+   contact:(grip,side,arm)=>{
+    const mesh=graftMeshes[grip[2]],point=mesh.getVertexPosition(grip[3],new THREE.Vector3());
+    mesh.localToWorld(point);point.addScaledVector(right,side*(arm?.018:.025)).addScaledVector(dir,-.045);
+    if(!arm)point.y+=.018;
+    return local(point);
+   },
+   start:(endPoint,index)=>{
+    const point=ambushRig.model(endPoint).applyQuaternion(worldRoot.quaternion).add(origin);
+    // The trailing left foot makes a short setup step on the floor;
+    // the right foot is the first to climb onto GRAFT.
+    if(index>=2)point.y+=.013;
+    if(index===3){point.addScaledVector(dir,.23*iapClimbEase(F.tick/8));point.y+=.035*Math.sin(Math.PI*Math.min(1,F.tick/8));}
+    return local(point);
+   }};
+  ambushRig.render(poseNow,A,{...m,climb:climbing},s.tick/60);
+  // Toe soles should never dip through the tatami during the setup step.
+  if(F.tick<12){const penetration=Math.max(0,-vIAPFloor(poseNow));worldRoot.position.y+=penetration;}
+  ambushRoot=worldRoot.position.clone();ambushDeparture=null;
+ }else {
  const anchor=ambushRig.render(poseNow,A,m,s.tick/60);
- const attach=['climb','anticipate','bite'].includes(A.stage);
+ const attach=['anticipate','bite'].includes(A.stage);
  if(attach){
   const focus=stemContact(),dir=gFacing(),goal=focus.clone().sub(anchor.clone().applyQuaternion(worldRoot.quaternion));
   // IAP reaches the stem by translating his complete body, then pulls
   // backwards before the chomp and hops down onto the stalk.
   goal.addScaledVector(dir,-(.087*m.wind+.035*m.hop));goal.y+=.22*m.hop+.07*m.wind;
-  const u=A.stage==='climb'?A.lift:1;
-  const start=new THREE.Vector3(p.x,A.vault,p.z);
-  const pos=start.lerp(goal,u);
-  if(A.stage==='climb')pos.addScaledVector(dir,-.19*Math.sin(Math.PI*u));
+  const pos=goal;
   worldRoot.position.copy(pos);ambushRoot=pos.clone();ambushDeparture=null;
  }else if(A.stage==='counter'||A.stage==='release'){
   const counter=A.stage==='counter',u=clamp(A.stageTick/(counter?DUEL_AMBUSH.counter:DUEL_AMBUSH.release),0,1);
@@ -1218,6 +1247,7 @@ function vRenderAmbushIAP(p,s){
  }else{
   worldRoot.position.set(p.x,.036*Math.abs(Math.sin(t*18))*easeAmbush(t/.15),p.z);
   ambushRoot=null;ambushDeparture=null;
+ }
  }
  action=null;bladeGroup.visible=false;setArcVisible(false);setWhooshVisible(false);
  hand.visible=false;body.material[closedHandMatIndex].visible=true;setGeo(geom,poseNow);
