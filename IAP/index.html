@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#141915">
 <title>Combat Dojo — IAP &amp; GRAFT</title>
-<link rel="stylesheet" href="online-v02/styles/dojo.css?v=ko-cinema3">
+<link rel="stylesheet" href="online-v02/styles/dojo.css?v=arcade-win1">
 </head>
 <body data-fighter="select">
 <main id="arena" aria-label="Character training dojo">
@@ -56,7 +56,7 @@
    <div class="vtime"><span id="match-clock">90</span><small id="match-status">LOCAL</small></div>
    <div class="vhealth graft"><div class="vhealthname"><span id="hpnum-graft">100</span><strong>GRAFT</strong></div><div class="vhealthtrack"><i id="hp-graft"></i></div><div class="vmovestatus" id="move-graft">READY</div></div>
  </div>
- <div id="match-phase">3</div>
+ <div id="match-phase"><span id="phase-outline" aria-hidden="true"></span><span id="phase-text">3</span></div>
 </section>
 <section id="match-result" aria-label="Match result" hidden><h2 id="result-title"></h2><button id="rematch" class="vprimary">Rematch</button><button id="match-exit" class="vsecondary">Return to menu</button></section>
 <div id="match-controls" aria-label="Combat controls" hidden></div>
@@ -64,10 +64,10 @@
   <div id="error" role="alert" hidden><h2>Unable to start the dojo</h2><p id="error-text" style="overflow-wrap:anywhere"></p><button onclick="location.reload()">Try again</button></div>
 </main>
 <script defer src="online-v02/scripts/three-orbit.js"></script>
-<script defer src="online-v02/scripts/combat.js?v=ko-cinema3"></script>
-<script defer src="online-v02/scripts/ambush-poses.js?v=ko-cinema3"></script>
-<script defer src="online-v02/scripts/ko-presentation.js?v=ko-cinema3"></script>
-<script defer src="online-v02/scripts/dojo.js?v=ko-cinema3"></script>
+<script defer src="online-v02/scripts/combat.js?v=arcade-win1"></script>
+<script defer src="online-v02/scripts/ambush-poses.js?v=arcade-win1"></script>
+<script defer src="online-v02/scripts/ko-presentation.js?v=arcade-win1"></script>
+<script defer src="online-v02/scripts/dojo.js?v=arcade-win1"></script>
 </body>
 </html>
 

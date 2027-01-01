@@ -1355,11 +1355,16 @@ function vHUD(s){
  }
  $('match-clock').textContent=duelMode==='practice'?'∞':Math.ceil(s.remaining/60);
  $('match-clock').setAttribute('aria-label',duelMode==='practice'?'No time limit':'Time remaining');
- const phase=$('match-phase');phase.classList.toggle('vfinish',!!s.finish);
+ const phase=$('match-phase'),phaseText=$('phase-text');
+ const win=s.phase==='knockout'&&s.finish?.age>=DUEL_FINISH.celebrate&&['iap','graft'].includes(s.winner);
+ phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);
+ let message;
  if(s.phase==='knockout'){
   const k=s.finish.age;phase.hidden=k>=45&&k<DUEL_FINISH.celebrate;
-  phase.textContent=k>=DUEL_FINISH.celebrate?(s.winner==='draw'?'DOUBLE K.O.':duelName(s.winner)+' WINS!'):'K.O.';
- }else{phase.hidden=s.phase==='fight'||!!s.finish;phase.textContent=s.phase==='countdown'?Math.max(1,Math.ceil(s.count/60)):s.phase==='over'?'TIME':'';}
+  message=k>=DUEL_FINISH.celebrate?(s.winner==='draw'?'DOUBLE K.O.':duelName(s.winner)+' WINS!'):'K.O.';
+ }else{phase.hidden=s.phase==='fight'||!!s.finish;message=s.phase==='countdown'?String(Math.max(1,Math.ceil(s.count/60))):s.phase==='over'?'TIME':'';}
+ if(phaseText.textContent!==message)phaseText.textContent=message;
+ if(win&&$('phase-outline').textContent!==message)$('phase-outline').textContent=message;
  if(s.phase==='over'){
   if($('match-result').hidden){$('match-result').hidden=false;$('result-title').textContent=s.winner==='draw'?'DRAW':duelName(s.winner)+' WINS!';$('rematch').textContent='Rematch'}
  }else $('match-result').hidden=true;

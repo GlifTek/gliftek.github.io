@@ -1,0 +1,30 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const read=name=>fs.readFileSync(path.join(__dirname,'../scripts/',name),'utf8');
+function setup(){
+ const nodes=new Map();
+ const $=id=>{
+  if(!nodes.has(id)){const classes=new Set();nodes.set(id,{textContent:'',hidden:false,style:{},classes,classList:{toggle:(name,on)=>on?classes.add(name):classes.delete(name)},setAttribute(){}})}
+  return nodes.get(id);
+ };
+ const dojo=read('dojo.js'),hud=dojo.slice(dojo.indexOf('function vHUD('),dojo.indexOf('function vReceiveSnapshot('));
+ const api=vm.runInNewContext(read('combat.js')+'\n'+hud+'\n;({vHUD,DUEL_FINISH})',{$,document:{querySelectorAll:()=>[]},duelMode:'practice',duelOwn:'iap'});
+ return {$,...api};
+}
+for(const winner of ['iap','graft'])test('arcade victory banner: '+winner,()=>{
+ const {$,vHUD,DUEL_FINISH}=setup();
+ const other=winner==='iap'?'graft':'iap';
+ const s={winner,phase:'knockout',finish:{age:0,defeated:{[winner]:false,[other]:true}},players:{iap:{hp:winner==='iap'?100:0},graft:{hp:winner==='graft'?100:0}}};
+ const phase=$('match-phase'),text=$('phase-text'),outline=$('phase-outline');
+ vHUD(s);assert.equal(phase.hidden,false);assert.equal(text.textContent,'K.O.');assert(!phase.classes.has('vwinner'));
+ s.finish.age=DUEL_FINISH.celebrate-1;vHUD(s);assert.equal(phase.hidden,true);
+ s.finish.age++;vHUD(s);assert.equal(phase.hidden,false);assert(phase.classes.has('vwinner'));
+ assert.equal(text.textContent,winner.toUpperCase()+' WINS!');assert.equal(outline.textContent,text.textContent);
+ s.finish.age=DUEL_FINISH.end-1;vHUD(s);assert(phase.classes.has('vwinner'));assert(!phase.hidden);
+ s.phase='over';vHUD(s);assert(!phase.classes.has('vwinner'));assert(phase.hidden);
+ s.phase='countdown';s.finish=null;s.count=180;vHUD(s);assert(!phase.classes.has('vwinner'));assert.equal(text.textContent,'3');
+});
+test('draw and normal countdown do not use the victory font',()=>{
+ const {$,vHUD,DUEL_FINISH}=setup();
+ const s={winner:'draw',phase:'knockout',finish:{age:DUEL_FINISH.celebrate,defeated:{iap:true,graft:true}},players:{iap:{hp:0},graft:{hp:0}}};
+ vHUD(s);assert.equal($('phase-text').textContent,'DOUBLE K.O.');assert(!$('match-phase').classes.has('vwinner'));
+});
