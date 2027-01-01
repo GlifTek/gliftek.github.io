@@ -37,7 +37,8 @@ function shot(s){
   expected.addScaledVector(right,side*(arm?.018:.025)).addScaledVector(dir,-.045);if(!arm)expected.y+=.018;
   return tips[i].distanceTo(expected);
  });
- return {errors,finite:poseNow.every(Number.isFinite),floor:vIAPFloor(poseNow),position:worldRoot.position.toArray(),pose:poseNow.slice()};
+ const headAxis=ambushRig.headAcross().applyQuaternion(worldRoot.quaternion),stemAxis=new THREE.Vector3(0,1,0).applyQuaternion(graftRig.neck.getWorldQuaternion(new THREE.Quaternion()));
+ return {errors,finite:poseNow.every(Number.isFinite),floor:vIAPFloor(poseNow),position:worldRoot.position.toArray(),pose:poseNow.slice(),stemAlignment:Math.abs(headAxis.dot(stemAxis))};
 }
 function expressionArea(wide){
  const p=ambushRig.expressionLipPoints(wide).map(v=>[v.x,v.y]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
@@ -88,4 +89,15 @@ test('actual original skinned GRAFT and IAP meshes retain limb contact through t
 test('ambush trapezoid mouth has approximately twice the old lip opening area',()=>{
  const ratio=api.expressionArea(true)/api.expressionArea(false);
  assert(ratio>1.9&&ratio<2.2,'mouth opening area ratio '+ratio);
+});
+
+test('the original mesh head rolls across the animated stalk throughout the bite',()=>{
+ for(const yaw of [0,1.4]){
+  S.players.graft.yaw=yaw;S.players.iap.yaw=yaw;
+  for(const [stage,k] of [['anticipate',45],['bite',0],['bite',10],['bite',19],['bite',23],['bite',33]]){
+   S.tick=800+k;S.ambush={stage,stageTick:k,lift:1,vault:0};
+   const x=api.shot(S);
+   assert(x.finite);assert(x.stemAlignment>.999,'head across-axis aligned with the animated stalk: '+x.stemAlignment);
+  }
+ }
 });

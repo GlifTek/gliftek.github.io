@@ -105,7 +105,7 @@ function dojo(){
  contactShadow=new THREE.Mesh(new THREE.PlaneGeometry(1.1,1.1),new THREE.MeshBasicMaterial({map:sh,transparent:true,depthWrite:false,opacity:.65}));contactShadow.rotation.x=-Math.PI/2;contactShadow.position.y=.006;scene.add(contactShadow);
 }
 let contactShadow;
-const assetFiles={"assets/announce-fight.mp3":"online-v02/audio/announce-fight.mp3?v=arcade-hud2","assets/announce-iap.mp3":"online-v02/audio/announce-iap.mp3?v=arcade-hud2","assets/announce-graft.mp3":"online-v02/audio/announce-graft.mp3?v=arcade-hud2","assets/ambush-ah.mp3":"online-v02/audio/ambush-ah.mp3","assets/graft-ko-cry.mp3":"online-v02/audio/graft-ko-cry.mp3","assets/blades.json":"online-v02/effects/blades.json.gz","assets/dojo-groove.mp3":"online-v02/audio/dojo-groove.mp3","assets/flip.motion.gz":"online-v02/animations/flip.motion.gz","assets/flip.mp3":"online-v02/audio/flip.mp3","assets/iap.mesh":"online-v02/models/iap.mesh.gz","assets/idle.motion.gz":"online-v02/animations/idle.motion.gz","assets/kick.motion.gz":"online-v02/animations/kick.motion.gz","assets/kick.mp3":"online-v02/audio/kick.mp3","assets/left-hand.mesh":"online-v02/models/left-hand.mesh.gz","assets/metadata.json":"online-v02/models/metadata.json.gz","assets/normal.webp":"online-v02/textures/normal.webp","assets/skin.webp":"online-v02/textures/skin.webp","assets/uppercut-left.motion.gz":"online-v02/animations/uppercut-left.motion.gz","assets/uppercut.motion.gz":"online-v02/animations/uppercut.motion.gz","assets/uppercut.mp3":"online-v02/audio/uppercut.mp3","assets/beam-core.motion.gz":"online-v02/animations/beam-core.motion.gz","assets/arc-torrent.mp3":"online-v02/audio/arc-torrent.mp3","assets/arc-motion.json":"online-v02/effects/arc-motion.json.gz","assets/neck-transition.gz":"online-v02/animations/neck-transition.gz","assets/graft.mesh.gz":"online-v02/models/graft.mesh.gz"};
+const assetFiles={"assets/announce-fight.mp3":"online-v02/audio/announce-fight.mp3?v=arcade-hud2","assets/announce-iap.mp3":"online-v02/audio/announce-iap.mp3?v=arcade-hud2","assets/announce-graft.mp3":"online-v02/audio/announce-graft.mp3?v=arcade-hud2","assets/ambush-crunch.mp3":"online-v02/audio/ambush-crunch.mp3?v=chomp1","assets/ambush-ah.mp3":"online-v02/audio/ambush-ah.mp3","assets/graft-ko-cry.mp3":"online-v02/audio/graft-ko-cry.mp3","assets/blades.json":"online-v02/effects/blades.json.gz","assets/dojo-groove.mp3":"online-v02/audio/dojo-groove.mp3","assets/flip.motion.gz":"online-v02/animations/flip.motion.gz","assets/flip.mp3":"online-v02/audio/flip.mp3","assets/iap.mesh":"online-v02/models/iap.mesh.gz","assets/idle.motion.gz":"online-v02/animations/idle.motion.gz","assets/kick.motion.gz":"online-v02/animations/kick.motion.gz","assets/kick.mp3":"online-v02/audio/kick.mp3","assets/left-hand.mesh":"online-v02/models/left-hand.mesh.gz","assets/metadata.json":"online-v02/models/metadata.json.gz","assets/normal.webp":"online-v02/textures/normal.webp","assets/skin.webp":"online-v02/textures/skin.webp","assets/uppercut-left.motion.gz":"online-v02/animations/uppercut-left.motion.gz","assets/uppercut.motion.gz":"online-v02/animations/uppercut.motion.gz","assets/uppercut.mp3":"online-v02/audio/uppercut.mp3","assets/beam-core.motion.gz":"online-v02/animations/beam-core.motion.gz","assets/arc-torrent.mp3":"online-v02/audio/arc-torrent.mp3","assets/arc-motion.json":"online-v02/effects/arc-motion.json.gz","assets/neck-transition.gz":"online-v02/animations/neck-transition.gz","assets/graft.mesh.gz":"online-v02/models/graft.mesh.gz"};
 async function readAsset(url,kind){
  const file=assetFiles[url];if(!file)throw Error('Unknown dojo asset: '+url);
  const response=await fetch(file,{cache:'default'});
@@ -405,7 +405,7 @@ let centerOnEnd=false;
 function updateFull(){const yes=!!(document.fullscreenElement||document.webkitFullscreenElement);$('fullscreen').setAttribute('aria-label',yes?'Exit fullscreen':'Enter fullscreen');$('full-label').textContent=yes?'Exit fullscreen':'Fullscreen';$('full-icon').innerHTML=yes?'<path d="M4 8h4V4m12 4h-4V4M8 20v-4H4m12 4v-4h4"/>':'<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>';setTimeout(resize,120)}
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement||document.webkitFullscreenElement){await (document.exitFullscreen?.()??document.webkitExitFullscreen?.())}else if(arena.requestFullscreen)await arena.requestFullscreen();else if(arena.webkitRequestFullscreen)arena.webkitRequestFullscreen();else{toast('Fullscreen is not supported by this browser. The arena already fills the viewport.')}}catch(e){toast('Fullscreen was unavailable. Open the arena directly in your browser.')}updateFull()};document.addEventListener('fullscreenchange',updateFull);document.addEventListener('webkitfullscreenchange',updateFull);
 let audioCtx=null,musicBuffer=null,musicSource=null,musicGain=null,fxGain=null,announcerGain=null,announcerSource=null,announcerPlayed=new Set(),musicOn=true,soundOn=true,fxBuffers={},audioLoading=false;
-const audioFiles={kick:'kick.mp3',flip:'flip.mp3',uppercut:'uppercut.mp3',beam:'arc-torrent.mp3',ambushAh:'ambush-ah.mp3',graftCry:'graft-ko-cry.mp3',announceFight:'announce-fight.mp3',announceIAP:'announce-iap.mp3',announceGraft:'announce-graft.mp3'};
+const audioFiles={kick:'kick.mp3',flip:'flip.mp3',uppercut:'uppercut.mp3',beam:'arc-torrent.mp3',ambushAh:'ambush-ah.mp3',ambushCrunch:'ambush-crunch.mp3',graftCry:'graft-ko-cry.mp3',announceFight:'announce-fight.mp3',announceIAP:'announce-iap.mp3',announceGraft:'announce-graft.mp3'};
 const audioEncoded={};
 function prefetchAudio(){for(const [n,f] of Object.entries({...audioFiles,music:'dojo-groove.mp3'}))audioEncoded[n]=binary('assets/'+f).catch(()=>null)}
 async function getAudio(n,f){return (await audioEncoded[n])||await binary('assets/'+f)}
@@ -936,6 +936,11 @@ function createGraftEffects(){
 }
 function gSound(kind){
  if(!audioCtx||!fxGain||!soundOn)return;
+ // Independent one-shot on each authoritative bite event; never cancel
+ // the crunch on the lethal bite when the knockout cry begins.
+ if(kind==='ambush'&&fxBuffers.ambushCrunch){
+  try{const src=audioCtx.createBufferSource();src.buffer=fxBuffers.ambushCrunch;src.connect(fxGain);src.start();return}catch(e){console.warn('Chomp sound',e)}
+ }
  try{const ac=audioCtx,t=ac.currentTime,d=kind==='slam'?.40:kind==='snare'?.48:.23;
  const b=ac.createBuffer(1,Math.ceil(ac.sampleRate*d),ac.sampleRate);const v=b.getChannelData(0),rnd=rng(++graftImpactSerial*3187);
  for(let i=0;i<v.length;i++){let u=i/v.length;v[i]=(rnd()*2-1)*Math.pow(1-u,3.5)*(.55+.35*Math.sin(i*.039))}
@@ -1214,6 +1219,8 @@ function vGraftFloor(){
  return low;
 }
 const stemContact=()=>graftRig.neck.localToWorld(new THREE.Vector3(0,.084,-.082));
+// Centreline lies inside the actual narrow Scion stalk mesh.
+const stemBiteCenter=()=>graftRig.neck.localToWorld(new THREE.Vector3(0,.131,.010));
 function vRenderAmbushIAP(p,s){
  const A=s.ambush,t=A.stageTick/60,m=duelAmbushChomp(A),yaw=p.yaw-Math.atan2(GD.x,GD.z);
  worldRoot.rotation.set(0,yaw,0);worldRoot.scale.setScalar(1);
@@ -1249,13 +1256,14 @@ function vRenderAmbushIAP(p,s){
   if(F.tick<12){const penetration=Math.max(0,-vIAPFloor(poseNow));worldRoot.position.y+=penetration;}
   ambushRoot=worldRoot.position.clone();ambushDeparture=null;
  }else {
- const anchor=ambushRig.render(poseNow,A,m,s.tick/60);
+ const stemAxis=m.turn?ambushRig.canonical(new THREE.Vector3(0,1,0).applyQuaternion(graftRig.neck.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(worldRoot.quaternion.clone().invert())):null;
+ const anchor=ambushRig.render(poseNow,A,{...m,stemAxis},s.tick/60);
  const attach=['anticipate','bite'].includes(A.stage);
  if(attach){
-  const focus=stemContact(),dir=gFacing(),goal=focus.clone().sub(anchor.clone().applyQuaternion(worldRoot.quaternion));
-  // IAP reaches the stem by translating his complete body, then pulls
-  // backwards before the chomp and hops down onto the stalk.
-  goal.addScaledVector(dir,-(.087*m.wind+.035*m.hop));goal.y+=.22*m.hop+.07*m.wind;
+  const focus=stemContact().lerp(stemBiteCenter(),m.turn||0),dir=gFacing(),goal=focus.clone().sub(anchor.clone().applyQuaternion(worldRoot.quaternion));
+  // Keep the wide jaw wrapped around the stalk during the slight hop.
+  // At the crunch frame the mouth centre is back exactly on the stem.
+  goal.addScaledVector(dir,-.024*m.hop);goal.y+=.065*m.hop;
   const pos=goal;
   worldRoot.position.copy(pos);ambushRoot=pos.clone();ambushDeparture=null;
  }else if(A.stage==='counter'||A.stage==='release'){
@@ -1496,7 +1504,11 @@ function updateVersus(dt){
  prepareWinnerShot(s);
  vRenderGraft(s.players.graft,s,dt);vRenderIAP(s.players.iap,s);
  for(const e of s.events){
-  if(!e||!Number.isInteger(e.id)||e.id<=duelEvent)continue;duelEvent=e.id;
+  if(!e||!Number.isInteger(e.id)||e.id<=duelEvent)continue;
+  // Online interpolation exposes the next packet's events in advance.
+  // Wait until the actual bite tick before playing its crunch.
+  if(e.type==='hit'&&e.move==='ambush'&&Number.isFinite(e.tick)&&e.tick>s.tick)break;
+  duelEvent=e.id;
   if(e.type==='hit'&&Number.isFinite(e.x)&&Number.isFinite(e.z)){
    impactFx(e.move==='ambush'?stemContact():new THREE.Vector3(e.x,.91,e.z),e.move==='beam'?'beam':e.blocked?'wood':e.move==='slam'?'slam':'wood');gSound(e.blocked?'wood':e.move);
   }else if(e.type==='ambush'&&e.stage==='anticipate'&&s.ambush?.stage==='anticipate')playBattleVoice('ambushAh');

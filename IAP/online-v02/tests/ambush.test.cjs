@@ -107,3 +107,27 @@ test('anticipation holds the wide-open jaw an additional half second in the clie
  assert.equal(api.duelAmbushChomp(e.state.ambush).jaw,1);
  step(e,1);assert.equal(e.state.ambush.stage,'bite');
 });
+
+test('Scion chomp is wide open for most of each loop, snaps on the damage tick and reopens immediately',()=>{
+ const {bitePeriod,biteContact}=api.DUEL_AMBUSH;
+ for(const engine of [api,server]){
+  for(let cycle=0;cycle<4;cycle++){
+   const frames=Array.from({length:bitePeriod},(_,k)=>engine.duelAmbushChomp({stage:'bite',stageTick:cycle*bitePeriod+k}));
+   assert(frames.filter(f=>f.jaw===1).length>=26);
+   assert.equal(frames[biteContact].jaw,0);
+   assert.equal(frames[biteContact].hop,0);
+   assert.equal(frames[biteContact+4].jaw,1);
+   assert(frames.every(f=>f.turn===1));
+  }
+  assert.equal(engine.duelAmbushChomp({stage:'anticipate',stageTick:0}).turn,0);
+  assert.equal(engine.duelAmbushChomp({stage:'anticipate',stageTick:18}).turn,1);
+  assert.equal(engine.duelAmbushChomp({stage:'release',stageTick:18,departTurn:1,departJaw:1}).turn,0);
+ }
+});
+test('each bite uses a dedicated recorded crunch sound that survives a lethal impact',()=>{
+ const dojo=fs.readFileSync(path.join(__dirname,'../scripts/dojo.js'),'utf8');
+ assert(dojo.includes('ambushCrunch:\'ambush-crunch.mp3\''));
+ assert(dojo.includes('if(kind===\'ambush\'&&fxBuffers.ambushCrunch)'));
+ assert(dojo.includes("e.move==='ambush'&&Number.isFinite(e.tick)&&e.tick>s.tick"));
+ assert(fs.statSync(path.join(__dirname,'../audio/ambush-crunch.mp3')).size>4000);
+});

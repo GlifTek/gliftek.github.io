@@ -265,16 +265,30 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
    }
    chainPose(c,goal,pole,fp);
   }
-  // A 40%-of-a-right-angle upward look (36 degrees) during the climb,
-  // with a short natural release into the original stem-aligned bite pose.
+  // Keep the climb's upward look, then roll the complete head sideways
+  // around its neck pivot so the jaws close across (not down) the stalk.
   const climbingLook=climb?.40*(Math.PI/2)*ease(progress/.14)*(1-ease((progress-.88)/.12)):0;
+  const turn=anticipate||bite||leaving?cap(motion.turn||0):0;
   const headPitch=(-.14-.26*wind+.06*contact)*climbBlend-climbingLook-.72*arch-.12*victory;
-  const headQ=new THREE.Quaternion().setFromEuler(new THREE.Euler(headPitch,.025*Math.sin(t*22)*contact+(win?(motion.lookYaw||0):0),.025*Math.sin(t*18)*contact,'YXZ'));
+  const headQ=new THREE.Quaternion().setFromEuler(new THREE.Euler(headPitch,.025*Math.sin(t*22)*contact+(win?(motion.lookYaw||0):0),0,'YXZ'));
+  if(turn){
+   // X runs along the actual animated stem; Y is the sideways bite
+   // direction. The head's forward vector stays perpendicular to the stem.
+   const stem=(motion.stemAxis?.clone().normalize()||V(0,Math.cos(.74),Math.sin(.74))).negate();
+   const approach=V(.44,0,1).normalize();
+   const toward=approach.clone().addScaledVector(stem,-approach.dot(stem)).normalize();
+   const across=toward.clone().cross(stem).normalize();
+   const rolled=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(stem,across,toward));
+   headQ.slerp(torsoQ.clone().invert().multiply(rolled),turn);
+  }
   transforms[1].copy(transforms[0]).multiply(pivotMatrix(headPivot,headQ));
-  const jawOpen=anticipate||bite?(motion.jaw||0):climb?.16*ease((progress-.82)/.18):ko?.88*arch:win?.40*victory*(.4+.6*pump):0;
-  const trapezoid=anticipate||bite?jawOpen:0;
+  // Leave a small tooth-sized clearance on contact with the solid stalk.
+  // The original lips, gums, teeth and tongue all follow the same jaw morph.
+  const jawOpen=anticipate||bite||leaving?(motion.jaw||0)+(1-(motion.jaw||0))*.13*turn:climb?.16*ease((progress-.82)/.18):ko?.88*arch:win?.40*victory*(.4+.6*pump):0;
+  const trapezoid=anticipate||bite||leaving?jawOpen:0;
   const fade=run?ease(t/.12):leaving?ease(progress*2):1;
-  const anchor=mouth.clone().applyMatrix4(transforms[1]).lerp(mouth,1-fade);
+  const mouthCenter=mouth.clone().lerp(V(.001,.710,.420),jawOpen*turn).add(V(0,0,.032*turn*(1-jawOpen)));
+  const anchor=mouthCenter.applyMatrix4(transforms[1]).lerp(mouth,1-fade);
   // The mesh remains original: weighted bone transforms and retargeted mouth
   // deltas are applied to its existing welded vertices, UVs and materials.
   const E=transforms.map(m=>m.elements);
@@ -284,8 +298,8 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
     const w=weights[i*skinStride+j];if(!w)continue;const m=E[bones[i*skinStride+j]];
     X+=w*(m[0]*x+m[4]*y+m[8]*z+m[12]);Y+=w*(m[1]*x+m[5]*y+m[9]*z+m[13]);Z+=w*(m[2]*x+m[6]*y+m[10]*z+m[14]);
    }
-   if(trapezoid&&faceSeal[i]){
-    const h=E[1],rigid=trapezoid*faceSeal[i];
+   if((trapezoid||turn)&&faceSeal[i]){
+    const h=E[1],rigid=Math.max(trapezoid,turn)*faceSeal[i];
     X=mix(X,h[0]*x+h[4]*y+h[8]*z+h[12],rigid);
     Y=mix(Y,h[1]*x+h[5]*y+h[9]*z+h[13],rigid);
     Z=mix(Z,h[2]*x+h[6]*y+h[10]*z+h[14],rigid);
@@ -305,5 +319,6 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   const points=[];for(let i=0;i<n;i++)if(mat[i]===1){const p=get(rest,i).add(get(jaw,i));if(wide)p.add(get(jawTrapezoid,i));points.push(p)}
   return points;
  };
- return {render,canonical,model,climbAnchor,jointTips,expressionLipPoints};
+ const headAcross=()=>model(V(1,0,0).transformDirection(transforms[1]));
+ return {render,canonical,model,climbAnchor,jointTips,expressionLipPoints,headAcross};
 }

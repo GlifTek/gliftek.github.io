@@ -109,6 +109,7 @@ function createDuelEngine({practiceFighter=null}={}){
  function leaveAmbush(a,counter){
   const p=S.players.iap,g=S.players.graft;
   a.fromX=p.x;a.fromZ=p.z;a.fromLift=a.lift;
+  const chomp=duelAmbushChomp(a);a.departTurn=chomp.turn||0;a.departJaw=chomp.jaw||0;
   const [x,z]=ambushBehind(a,counter?2.15:1.38);
   a.toX=duelLimit(x,-2.25,2.25);a.toZ=duelLimit(z,-1.65,1.65);
   ambushPhase(a,counter?'counter':'release');
@@ -272,14 +273,19 @@ function interpolateDuel(a,b,t){
 
 function duelAmbushChomp(a){
  if(a.stage==='anticipate'){
-  const open=duelEase(a.stageTick/18);return {hop:0,jaw:open,wind:open,contact:0};
+  const open=duelEase(a.stageTick/18);return {hop:0,jaw:open,wind:0,contact:0,turn:open};
  }
- if(a.stage!=='bite')return {hop:0,jaw:0,wind:0,contact:0};
+ if(a.stage==='release'||a.stage==='counter'){
+  const unroll=1-duelEase(a.stageTick/18);return {hop:0,jaw:(a.departJaw||0)*unroll,wind:0,contact:0,turn:(a.departTurn||0)*unroll};
+ }
+ if(a.stage!=='bite')return {hop:0,jaw:0,wind:0,contact:0,turn:0};
  const k=a.stageTick%DUEL_AMBUSH.bitePeriod,h=DUEL_AMBUSH.biteContact;
- const hop=k<=10?duelEase(k/10):k<=h?1-duelEase((k-10)/(h-10)):0;
- const jaw=k<h?1-duelEase((k-(h-5))/5):duelEase((k-25)/8);
+ // Hold wide for most of the cycle; a three-tick snap, one-tick
+ // crunch and three-tick reopen, exactly synchronized to damage.
+ const hop=k<=10?duelEase(k/10):k<h-3?1:k<=h?1-duelEase((k-(h-3))/3):0;
+ const jaw=k<h?1-duelEase((k-(h-3))/3):duelEase((k-(h+1))/3);
  const contact=k>=h&&k<h+8?1-duelEase((k-h)/8):0;
- return {hop,jaw,wind:hop,contact};
+ return {hop,jaw,wind:hop,contact,turn:1};
 }
 // Smash, slow lift, suspended hover, then fast gravitational plop.
 // All values are normalized so the two distinct rigs can use one beat sheet.
