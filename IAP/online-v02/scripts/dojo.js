@@ -1235,11 +1235,12 @@ const stemContact=()=>graftRig.neck.localToWorld(new THREE.Vector3(0,.084,-.082)
 // Centreline lies inside the actual narrow Scion stalk mesh.
 const stemBiteCenter=()=>graftRig.neck.localToWorld(new THREE.Vector3(0,.131,.010));
 function vRenderAmbushIAP(p,s){
- const A=s.ambush,t=A.stageTick/60,m=duelAmbushChomp(A),yaw=p.yaw-Math.atan2(GD.x,GD.z);
+ const A=s.ambush,t=A.stageTick/60,m=sampleIAPAmbushLook(A,duelAmbushChomp(A)),yaw=p.yaw-Math.atan2(GD.x,GD.z);
  worldRoot.rotation.set(0,yaw,0);worldRoot.scale.setScalar(1);
  // The climb is positioned by individual planted grips, not the old
  // continuous interpolation toward the stem.
  if(A.stage==='climb'){
+  vRenderAmbushIAP.lastLook=null;
   const F=sampleIAPClimb(A.stageTick/DUEL_AMBUSH.climb*102),dir=gFacing(),right=new THREE.Vector3(dir.z,0,-dir.x),origin=graftRoot.position.clone().addScaledVector(dir,-.96);
   origin.y=0;
   const end=stemContact().sub(ambushRig.climbAnchor().applyQuaternion(worldRoot.quaternion));
@@ -1269,7 +1270,14 @@ function vRenderAmbushIAP(p,s){
   if(F.tick<12){const penetration=Math.max(0,-vIAPFloor(poseNow));worldRoot.position.y+=penetration;}
   ambushRoot=worldRoot.position.clone();ambushDeparture=null;
  }else {
- const stemAxis=m.turn?ambushRig.canonical(new THREE.Vector3(0,1,0).applyQuaternion(graftRig.neck.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(worldRoot.quaternion.clone().invert())):null;
+ // Keep the last visible roll for an early guard interruption, even
+ // though the multiplayer server only tracks the original bite clock.
+ if(A.stage==='anticipate'||A.stage==='bite')vRenderAmbushIAP.lastLook={turn:m.turn,aimAmount:m.aimAmount,jaw:m.jaw};
+ if((A.stage==='counter'||A.stage==='release')&&A.fromLift>=.999&&vRenderAmbushIAP.lastLook){
+  const k=1-iapClimbEase(A.stageTick/18);
+  m.turn=vRenderAmbushIAP.lastLook.turn*k;m.aimAmount=vRenderAmbushIAP.lastLook.aimAmount*k;m.jaw=vRenderAmbushIAP.lastLook.jaw*k;
+ }
+ const stemAxis=m.aimAmount?ambushRig.canonical(new THREE.Vector3(0,1,0).applyQuaternion(graftRig.neck.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(worldRoot.quaternion.clone().invert())):null;
  const anchor=ambushRig.render(poseNow,A,{...m,stemAxis},s.tick/60);
  const attach=['anticipate','bite'].includes(A.stage);
  if(attach){
@@ -1277,7 +1285,10 @@ function vRenderAmbushIAP(p,s){
   // Keep the wide jaw wrapped around the stalk during the slight hop.
   // At the crunch frame the mouth centre is back exactly on the stem.
   goal.addScaledVector(dir,-.024*m.hop);goal.y+=.065*m.hop;
-  const pos=goal;
+  // During the neck turn, leave the torso at the top of the climb.
+  // Only after the head is visibly sideways do we seat the mouth on the
+  // stalk. This prevents the body translating around a pinned skull.
+  const pos=A.stage==='anticipate'?stemContact().sub(ambushRig.climbAnchor().applyQuaternion(worldRoot.quaternion)).lerp(goal,iapClimbEase((A.stageTick-33)/12)):goal;
   worldRoot.position.copy(pos);ambushRoot=pos.clone();ambushDeparture=null;
  }else if(A.stage==='counter'||A.stage==='release'){
   const counter=A.stage==='counter',u=clamp(A.stageTick/(counter?DUEL_AMBUSH.counter:DUEL_AMBUSH.release),0,1);
@@ -1458,7 +1469,7 @@ function vAmbushCloseCamera(s,dt){
  const a=s.players.iap,b=s.players.graft,mid=GV((a.x+b.x)/2,1.18,(a.z+b.z)/2);
  if(!ambushCloseShot){ambushCloseShot=createAmbushCloseShot(THREE,camera,controls.target,facing);ambushCloseShot.wideOffset=controls.target.clone().sub(mid);controls.enabled=false;}
  const P=ambushCloseShot;
- P.weight=P.reverse?(active?1:0):clamp(P.weight+(active?1:-1)*dt/(active?.43:.46),0,1);
+ P.weight=P.reverse?(active?1:0):clamp(P.weight+(active?1:-1)*dt/(active?.19:.46),0,1);
  const wideMid=mid.clone().addScaledVector(P.wideOffset,active?1:P.weight);
  // Filter small vertical head jolts so the lens does not shake with each bite.
  const stem=stemBiteCenter(),scion=graftRig.scion.getWorldPosition(new THREE.Vector3()),hero=worldRoot.position.clone();
@@ -1557,6 +1568,8 @@ function updateVersus(dt){
   // Online interpolation exposes the next packet's events in advance.
   // Wait until the actual bite tick before playing its crunch.
   if(e.type==='hit'&&e.move==='ambush'&&Number.isFinite(e.tick)&&e.tick>s.tick)break;
+  // The AH starts after the visible neck roll, when the jaw opens.
+  if(e.type==='ambush'&&e.stage==='anticipate'&&s.ambush?.stage==='anticipate'&&s.ambush.stageTick<33)break;
   duelEvent=e.id;
   if(e.type==='hit'&&Number.isFinite(e.x)&&Number.isFinite(e.z)){
    impactFx(e.move==='ambush'?stemContact():new THREE.Vector3(e.x,.91,e.z),e.move==='beam'?'beam':e.blocked?'wood':e.move==='slam'?'slam':'wood');gSound(e.blocked?'wood':e.move);

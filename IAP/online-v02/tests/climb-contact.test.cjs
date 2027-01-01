@@ -37,8 +37,16 @@ function shot(s){
   expected.addScaledVector(right,side*(arm?.018:.025)).addScaledVector(dir,-.045);if(!arm)expected.y+=.018;
   return tips[i].distanceTo(expected);
  });
+ // Measure the rendered eye centers on the actual original mesh, rather
+ // than relying on a bone orientation when skin might still be upright.
+ const eyeGroup=geo.geometry.groups.find(g=>g.materialIndex===5);
+ const eyeIds=[...new Set(Array.from(geo.geometry.index.array.slice(eyeGroup.start,eyeGroup.start+eyeGroup.count),i=>geo.map[i]))];
+ const centers=[new THREE.Vector3(),new THREE.Vector3()],counts=[0,0];
+ for(const i of eyeIds){const k=rest[i*3]*.5514424-rest[i*3+2]*.8299025>0?1:0;centers[k].add(new THREE.Vector3().fromArray(poseNow,i*3));counts[k]++}
+ for(let k=0;k<2;k++)centers[k].divideScalar(counts[k]);
+ const eyes=centers[1].sub(centers[0]).normalize().applyQuaternion(worldRoot.quaternion);
  const headAxis=ambushRig.headAcross().applyQuaternion(worldRoot.quaternion),headUp=ambushRig.headUp().applyQuaternion(worldRoot.quaternion),headForward=ambushRig.headForward().applyQuaternion(worldRoot.quaternion),stemAxis=new THREE.Vector3(0,1,0).applyQuaternion(graftRig.neck.getWorldQuaternion(new THREE.Quaternion()));
- return {errors,finite:poseNow.every(Number.isFinite),floor:vIAPFloor(poseNow),position:worldRoot.position.toArray(),pose:poseNow.slice(),stemAlignment:Math.abs(headAxis.dot(stemAxis)),jawAxis:Math.abs(headUp.dot(stemAxis)),forwardAxis:Math.abs(headForward.dot(stemAxis))};
+ return {errors,finite:poseNow.every(Number.isFinite),floor:vIAPFloor(poseNow),position:worldRoot.position.toArray(),pose:poseNow.slice(),eyeAlignment:Math.abs(eyes.dot(stemAxis)),stemAlignment:Math.abs(headAxis.dot(stemAxis)),jawAxis:Math.abs(headUp.dot(stemAxis)),forwardAxis:Math.abs(headForward.dot(stemAxis))};
 }
 function expressionArea(wide){
  const p=ambushRig.expressionLipPoints(wide).map(v=>[v.x,v.y]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
@@ -104,13 +112,28 @@ test('ambush trapezoid mouth has approximately twice the old lip opening area',(
  assert(ratio>1.9&&ratio<2.2,'mouth opening area ratio '+ratio);
 });
 
+test('the real eye line rotates 90 degrees visibly before the mouth opens',()=>{
+ for(const yaw of [0,1.4]){
+  S.players.graft.yaw=yaw;S.players.iap.yaw=yaw;
+  const shotAt=k=>{S.tick=850+k;S.ambush={stage:'anticipate',stageTick:k,lift:1,vault:0};return api.shot(S)};
+  const upright=shotAt(12),half=shotAt(23),sideways=shotAt(35);
+  assert(upright.eyeAlignment<.08,'eyes start perpendicular to stem: '+upright.eyeAlignment);
+  assert(half.eyeAlignment>.55&&half.eyeAlignment<.84,'eyes rotate through intermediate angle: '+half.eyeAlignment);
+  assert(sideways.eyeAlignment>.99,'actual eye line rolls along stem: '+sideways.eyeAlignment);
+  assert(sideways.stemAlignment>.999);
+  // The closed jaw head turn should not pull the entire body around the mouth.
+  assert(Math.hypot(...upright.position.map((x,i)=>x-sideways.position[i]))<.12);
+ }
+});
+
 test('the original mesh head rolls across the animated stalk throughout the bite',()=>{
  for(const yaw of [0,1.4]){
   S.players.graft.yaw=yaw;S.players.iap.yaw=yaw;
   for(const [stage,k] of [['anticipate',45],['bite',0],['bite',10],['bite',19],['bite',23],['bite',33]]){
    S.tick=800+k;S.ambush={stage,stageTick:k,lift:1,vault:0};
    const x=api.shot(S);
-   assert(x.finite);assert(x.stemAlignment>.999,'head across-axis aligned with the animated stalk: '+x.stemAlignment);
+   assert(x.finite);assert(x.eyeAlignment>.99,'the actual rendered eyes stay on the sideways line');
+   assert(x.stemAlignment>.999,'head across-axis aligned with the animated stalk: '+x.stemAlignment);
    assert(x.jawAxis<.001&&x.forwardAxis<.001,'sideways bite, jaw closing direction and view both perpendicular to stalk');
    // Use actual skin points (antenna and top forehead), not just the rig axis.
    const skull=[];for(let i=0;i<rest.length;i+=3)if(rest[i+1]>.92&&i%117===0)skull.push(i);

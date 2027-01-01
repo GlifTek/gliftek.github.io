@@ -37,6 +37,17 @@ function sampleIAPClimb(stageTick){
 // IAP Scion Ambush — original geometry, length-preserving climb, chomp and knockout choreography.
 // All coordinates are in the original cached pose's anatomical frame:
 // x = side, y = up, z = forward. Existing attacks retain their baked meshes.
+// Separate aiming at the stem from rolling the skull. The camera arrives
+// before this deliberate 90-degree roll begins; all damage timings stay intact.
+function sampleIAPAmbushLook(a,m){
+ if(a.stage==='anticipate'){
+  const aim=iapClimbEase(a.stageTick/12);
+  const turn=iapClimbEase((a.stageTick-12)/23);
+  const jaw=iapClimbEase((a.stageTick-33)/12);
+  return {...m,aimAmount:aim,turn,jaw};
+ }
+ return {...m,aimAmount:m.turn||0};
+}
 function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
  const right=V(facing.z,0,-facing.x), fwd=facing.clone(), up=V(0,1,0);
@@ -389,9 +400,10 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
   // around its neck pivot so the jaws close across (not down) the stalk.
   const climbingLook=climb?.40*(Math.PI/2)*ease(progress/.14)*(1-ease((progress-.88)/.12)):0;
   const turn=anticipate||bite||leaving?cap(motion.turn||0):0;
+  const headAim=anticipate||bite||leaving?cap(motion.aimAmount??turn):0;
   const headPitch=(-.14-.26*wind+.06*contact)*climbBlend-climbingLook-.72*arch-.12*victory*(1-show)-.035*point+.035*(taunt?.accent||0)*point+.045*thumb;
   const headQ=new THREE.Quaternion().setFromEuler(new THREE.Euler(headPitch,.025*Math.sin(t*22)*contact+(win?(motion.lookYaw||0):0),0,'YXZ'));
-  if(turn){
+  if(headAim){
    // X runs along the actual animated stem; Y is the sideways bite
    // direction. The head's forward vector stays perpendicular to the stem.
    const stem=motion.stemAxis?.clone().normalize()||V(0,Math.cos(.74),Math.sin(.74));
@@ -401,13 +413,13 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
    // First look squarely at the stalk with an upright stem-relative frame,
    // THEN roll the entire skull exactly -90 degrees about its forward axis.
    const upright=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side,stem,toward));
-   const rolled=upright.multiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),-Math.PI/2));
-   headQ.slerp(torsoQ.clone().invert().multiply(rolled),turn);
+   const rolled=upright.multiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),-Math.PI/2*turn));
+   headQ.slerp(torsoQ.clone().invert().multiply(rolled),headAim);
   }
-  transforms[1].copy(transforms[0]).multiply(pivotMatrix(headPivot.clone().lerp(biteNeckPivot,turn),headQ));
+  transforms[1].copy(transforms[0]).multiply(pivotMatrix(headPivot.clone().lerp(biteNeckPivot,headAim),headQ));
   // Leave a small tooth-sized clearance on contact with the solid stalk.
   // The original lips, gums, teeth and tongue all follow the same jaw morph.
-  const jawOpen=anticipate||bite||leaving?(motion.jaw||0)+(1-(motion.jaw||0))*.13*turn:climb?.16*ease((progress-.82)/.18):ko?.88*arch:win?.40*victory*(.4+.6*pump)*(1-show)+(taunt?.jaw||0):0;
+  const jawOpen=anticipate||bite||leaving?(motion.jaw||0)+(1-(motion.jaw||0))*.13*turn*(anticipate?iapClimbEase((aState.stageTick-33)/12):1):climb?.16*ease((progress-.82)/.18):ko?.88*arch:win?.40*victory*(.4+.6*pump)*(1-show)+(taunt?.jaw||0):0;
   const trapezoid=anticipate||bite||leaving?jawOpen:0;
   const speech=win?taunt?.face:null,blink=speech?.blink||0;
   const fade=run?ease(t/.12):leaving?ease(progress*2):1;
@@ -442,8 +454,8 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
     const w=weights[i*skinStride+j];if(!w)continue;const m=E[bones[i*skinStride+j]];
     X+=w*(m[0]*x+m[4]*y+m[8]*z+m[12]);Y+=w*(m[1]*x+m[5]*y+m[9]*z+m[13]);Z+=w*(m[2]*x+m[6]*y+m[10]*z+m[14]);
    }
-   if((trapezoid||turn||speech||blink)&&(faceSeal[i]||blinkMask[i]||headTurnMask[i])){
-    const h=E[1],rigid=Math.max(Math.max(trapezoid,turn)*faceSeal[i],blink*blinkMask[i],turn*headTurnMask[i]);
+   if((trapezoid||headAim||speech||blink)&&(faceSeal[i]||blinkMask[i]||headTurnMask[i])){
+    const h=E[1],rigid=Math.max(Math.max(trapezoid,headAim)*faceSeal[i],blink*blinkMask[i],headAim*headTurnMask[i]);
     X=mix(X,h[0]*x+h[4]*y+h[8]*z+h[12],rigid);
     Y=mix(Y,h[1]*x+h[5]*y+h[9]*z+h[13],rigid);
     Z=mix(Z,h[2]*x+h[6]*y+h[10]*z+h[14],rigid);
