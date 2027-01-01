@@ -105,7 +105,7 @@ function dojo(){
  contactShadow=new THREE.Mesh(new THREE.PlaneGeometry(1.1,1.1),new THREE.MeshBasicMaterial({map:sh,transparent:true,depthWrite:false,opacity:.65}));contactShadow.rotation.x=-Math.PI/2;contactShadow.position.y=.006;scene.add(contactShadow);
 }
 let contactShadow;
-const assetFiles={"assets/announce-fight.mp3":"online-v02/audio/announce-fight.mp3","assets/announce-iap.mp3":"online-v02/audio/announce-iap.mp3","assets/announce-graft.mp3":"online-v02/audio/announce-graft.mp3","assets/ambush-ah.mp3":"online-v02/audio/ambush-ah.mp3","assets/graft-ko-cry.mp3":"online-v02/audio/graft-ko-cry.mp3","assets/blades.json":"online-v02/effects/blades.json.gz","assets/dojo-groove.mp3":"online-v02/audio/dojo-groove.mp3","assets/flip.motion.gz":"online-v02/animations/flip.motion.gz","assets/flip.mp3":"online-v02/audio/flip.mp3","assets/iap.mesh":"online-v02/models/iap.mesh.gz","assets/idle.motion.gz":"online-v02/animations/idle.motion.gz","assets/kick.motion.gz":"online-v02/animations/kick.motion.gz","assets/kick.mp3":"online-v02/audio/kick.mp3","assets/left-hand.mesh":"online-v02/models/left-hand.mesh.gz","assets/metadata.json":"online-v02/models/metadata.json.gz","assets/normal.webp":"online-v02/textures/normal.webp","assets/skin.webp":"online-v02/textures/skin.webp","assets/uppercut-left.motion.gz":"online-v02/animations/uppercut-left.motion.gz","assets/uppercut.motion.gz":"online-v02/animations/uppercut.motion.gz","assets/uppercut.mp3":"online-v02/audio/uppercut.mp3","assets/beam-core.motion.gz":"online-v02/animations/beam-core.motion.gz","assets/arc-torrent.mp3":"online-v02/audio/arc-torrent.mp3","assets/arc-motion.json":"online-v02/effects/arc-motion.json.gz","assets/neck-transition.gz":"online-v02/animations/neck-transition.gz","assets/graft.mesh.gz":"online-v02/models/graft.mesh.gz"};
+const assetFiles={"assets/announce-fight.mp3":"online-v02/audio/announce-fight.mp3?v=arcade-hud2","assets/announce-iap.mp3":"online-v02/audio/announce-iap.mp3?v=arcade-hud2","assets/announce-graft.mp3":"online-v02/audio/announce-graft.mp3?v=arcade-hud2","assets/ambush-ah.mp3":"online-v02/audio/ambush-ah.mp3","assets/graft-ko-cry.mp3":"online-v02/audio/graft-ko-cry.mp3","assets/blades.json":"online-v02/effects/blades.json.gz","assets/dojo-groove.mp3":"online-v02/audio/dojo-groove.mp3","assets/flip.motion.gz":"online-v02/animations/flip.motion.gz","assets/flip.mp3":"online-v02/audio/flip.mp3","assets/iap.mesh":"online-v02/models/iap.mesh.gz","assets/idle.motion.gz":"online-v02/animations/idle.motion.gz","assets/kick.motion.gz":"online-v02/animations/kick.motion.gz","assets/kick.mp3":"online-v02/audio/kick.mp3","assets/left-hand.mesh":"online-v02/models/left-hand.mesh.gz","assets/metadata.json":"online-v02/models/metadata.json.gz","assets/normal.webp":"online-v02/textures/normal.webp","assets/skin.webp":"online-v02/textures/skin.webp","assets/uppercut-left.motion.gz":"online-v02/animations/uppercut-left.motion.gz","assets/uppercut.motion.gz":"online-v02/animations/uppercut.motion.gz","assets/uppercut.mp3":"online-v02/audio/uppercut.mp3","assets/beam-core.motion.gz":"online-v02/animations/beam-core.motion.gz","assets/arc-torrent.mp3":"online-v02/audio/arc-torrent.mp3","assets/arc-motion.json":"online-v02/effects/arc-motion.json.gz","assets/neck-transition.gz":"online-v02/animations/neck-transition.gz","assets/graft.mesh.gz":"online-v02/models/graft.mesh.gz"};
 async function readAsset(url,kind){
  const file=assetFiles[url];if(!file)throw Error('Unknown dojo asset: '+url);
  const response=await fetch(file,{cache:'default'});
@@ -1126,7 +1126,7 @@ function vBuildControls(){
  const root=$('match-controls');root.replaceChildren();
  for(const id of duelMode==='local'?['iap','graft']:[duelOwn]){
   const panel=document.createElement('section');panel.className='vpanel '+id;
-  const title=document.createElement('div');title.className='vpaneltitle';title.textContent=duelName(id)+(duelMode==='local'?(id==='iap'?' · P1':' · P2'):' · YOU');
+  const title=document.createElement('div');title.className='vpaneltitle';const label=document.createElement('span'),name=document.createElement('b');name.className='pixel-fighter';name.textContent=duelName(id);label.append(name,duelMode==='local'?(id==='iap'?' · P1':' · P2'):' · YOU');title.append(label);
   if(duelMode==='practice'){
    const tools=document.createElement('div');tools.className='vtitle-tools';
    if(id==='iap'){
@@ -1455,14 +1455,14 @@ function vHUD(s){
  const phase=$('match-phase'),phaseText=$('phase-text');
  const win=s.phase==='knockout'&&s.finish?.age>=DUEL_FINISH.celebrate&&['iap','graft'].includes(s.winner);
  const fight=arcadeFightBanner(s);
- phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);phase.classList.toggle('vfight',fight);
+ phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);phase.classList.toggle('vfight',fight);phase.classList.toggle('vcountdown',s.phase==='countdown');
  let message;
  if(s.phase==='knockout'){
   const k=s.finish.age;phase.hidden=k>=45&&k<DUEL_FINISH.celebrate;
   message=k>=DUEL_FINISH.celebrate?(s.winner==='draw'?'DOUBLE K.O.':duelName(s.winner)+' WINS!'):'K.O.';
  }else{phase.hidden=(s.phase==='fight'&&!fight)||!!s.finish;message=fight?'FIGHT!':s.phase==='countdown'?String(Math.max(1,Math.ceil(s.count/60))):s.phase==='over'?'TIME':'';}
  if(phaseText.textContent!==message)phaseText.textContent=message;
- if((win||fight)&&$('phase-outline').textContent!==message)$('phase-outline').textContent=message;
+ if((win||fight||s.phase==='countdown')&&$('phase-outline').textContent!==message)$('phase-outline').textContent=message;
  if(s.phase==='over'){
   if($('match-result').hidden){$('match-result').hidden=false;$('result-title').textContent=s.winner==='draw'?'DRAW':duelName(s.winner)+' WINS!';$('rematch').textContent='Rematch'}
  }else $('match-result').hidden=true;

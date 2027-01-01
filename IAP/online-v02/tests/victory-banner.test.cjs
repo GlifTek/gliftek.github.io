@@ -23,7 +23,7 @@ for(const winner of ['iap','graft'])test('arcade victory banner: '+winner,()=>{
  s.phase='over';vHUD(s);assert(!phase.classes.has('vwinner'));assert(phase.hidden);
  s.phase='countdown';s.finish=null;s.count=180;vHUD(s);assert(!phase.classes.has('vwinner'));assert.equal(text.textContent,'3');
 });
-test('draw and normal countdown do not use the victory font',()=>{
+test('draw does not use the victory stamp class',()=>{
  const {$,vHUD,DUEL_FINISH}=setup();
  const s={winner:'draw',phase:'knockout',finish:{age:DUEL_FINISH.celebrate,defeated:{iap:true,graft:true}},players:{iap:{hp:0},graft:{hp:0}}};
  vHUD(s);assert.equal($('phase-text').textContent,'DOUBLE K.O.');assert(!$('match-phase').classes.has('vwinner'));
@@ -37,4 +37,15 @@ test('FIGHT! appears in the pixel font at the moment combat is enabled and disap
  vHUD(s);assert.equal($('match-phase').hidden,false);assert($('match-phase').classes.has('vfight'));assert.equal($('phase-text').textContent,'FIGHT!');assert.equal($('phase-outline').textContent,'FIGHT!');
  s.tick=251;vHUD(s);assert(!$('match-phase').hidden);
  s.tick=252;vHUD(s);assert($('match-phase').hidden);assert(!$('match-phase').classes.has('vfight'));
+});
+
+test('all three countdown numbers have the outlined pixel font and correct reset',()=>{
+ const {$,vHUD}=setup();
+ const s={winner:null,phase:'countdown',tick:0,count:180,players:{iap:{hp:100},graft:{hp:100}}};
+ const phase=$('match-phase');
+ for(const [count,num] of [[180,'3'],[120,'2'],[60,'1']]){
+  s.count=count;vHUD(s);assert(phase.classes.has('vcountdown'));assert(!phase.hidden);
+  assert.equal($('phase-text').textContent,num);assert.equal($('phase-outline').textContent,num);
+ }
+ s.phase='fight';s.tick=180;vHUD(s);assert(!phase.classes.has('vcountdown'));assert(phase.classes.has('vfight'));
 });

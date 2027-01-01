@@ -186,11 +186,11 @@ body[data-fighter="graft"] .brand-mark{font-size:19px;letter-spacing:-.07em;padd
 /* Original tournament victory lettering, modeled on the visual language of
    1990s arcade fighters. The embedded face maintains its stepped pixel slant on phones. */
 @font-face{
- font-family:"GlifTek Victory";src:url("../fonts/gliftek-victory.woff?v=fight1") format("woff");
+ font-family:"GlifTek Victory";src:url("../fonts/gliftek-victory.woff?v=arcade-hud2") format("woff");
  font-style:italic;font-weight:900;font-display:swap;
 }
 #phase-outline{display:none}
-#match-phase:is(.vwinner,.vfight){
+#match-phase:is(.vwinner,.vfight,.vcountdown){
  position:relative;isolation:isolate;display:grid;place-items:center;
  margin-top:clamp(4px,1.2vh,12px);padding:0 .10em .12em;
  font-family:"GlifTek Victory",Impact,"Arial Black",sans-serif;
@@ -199,16 +199,16 @@ body[data-fighter="graft"] .brand-mark{font-size:19px;letter-spacing:-.07em;padd
  color:#ffcb42;text-shadow:none;pointer-events:none;
  animation:victory-stamp .32s cubic-bezier(.18,.8,.22,1) both;
 }
-#match-phase:is(.vwinner,.vfight)[hidden]{display:none}
-#match-phase:is(.vwinner,.vfight) #phase-text,#match-phase:is(.vwinner,.vfight) #phase-outline{
+#match-phase:is(.vwinner,.vfight,.vcountdown)[hidden]{display:none}
+#match-phase:is(.vwinner,.vfight,.vcountdown) #phase-text,#match-phase:is(.vwinner,.vfight,.vcountdown) #phase-outline{
  grid-area:1/1;display:block;padding:0 .18em;
 }
-#match-phase:is(.vwinner,.vfight) #phase-text{
+#match-phase:is(.vwinner,.vfight,.vcountdown) #phase-text{
  position:relative;z-index:1;color:#ffcf43;
  background:linear-gradient(180deg,#fff5bd 0 20%,#ffeb78 20% 34%,#ffd849 34% 47%,#ffba24 47% 60%,#ff9b17 60% 73%,#ef6814 73% 100%);
  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
 }
-#match-phase:is(.vwinner,.vfight) #phase-outline{
+#match-phase:is(.vwinner,.vfight,.vcountdown) #phase-outline{
  position:relative;z-index:0;
  color:#9b2b13;-webkit-text-stroke:.066em #201114;paint-order:stroke fill;
  text-shadow:.012em .038em 0 #9d3617,.024em .076em 0 #68231a,.028em .105em 0 #261116,.035em .125em 0 #201114,.035em .16em .11em #000b;
@@ -218,7 +218,7 @@ body[data-fighter="graft"] .brand-mark{font-size:19px;letter-spacing:-.07em;padd
  48%{opacity:1;transform:scale(.96)}
  100%{opacity:1;transform:scale(1)}
 }
-@media(prefers-reduced-motion:reduce){#match-phase:is(.vwinner,.vfight){animation:none}}
+@media(prefers-reduced-motion:reduce){#match-phase:is(.vwinner,.vfight,.vcountdown){animation:none}}
 
 /* The public /IAP/ landing screen appears only after the assets are ready. */
 body[data-entered="false"] .topbar{display:none}
@@ -255,3 +255,48 @@ body[data-entered="false"] #arena:after{
  background:linear-gradient(180deg,#fff9d0 0 22%,#fff09b 22% 37%,#ffca3d 37% 53%,#ff9521 53% 73%,#ed4b24 73% 100%);
  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
 }
+
+/* The same original pixel face now unifies the countdown and both fighters' HUD. */
+#match-phase.vcountdown{
+ font-size:clamp(53px,min(15vw,13vh),110px);
+ margin-top:clamp(9px,2vh,24px);
+ animation:none;
+}
+#match-phase.vcountdown #phase-text{
+ background:linear-gradient(180deg,#fff9db 0 21%,#ffe497 21% 43%,#ffc342 43% 64%,#ff9e24 64% 83%,#e87526 83% 100%);
+ -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+.vhealthname strong,.vhealthname>span,.vtime>span,.fighter-info b,.pixel-fighter,
+body:is([data-fighter="iap"],[data-fighter="graft"]) .brand-mark,#result-title{
+ font-family:"GlifTek Victory",Impact,"Arial Black",sans-serif;
+ font-style:italic;font-weight:900;letter-spacing:0;
+}
+.vhealthname strong{font-size:clamp(17px,2.35vw,28px);line-height:1.06;color:#fff6d5;text-shadow:2px 2px #241b13,3px 3px #0009}
+.vhealthname>span{font-size:clamp(13px,1.45vw,18px);line-height:1.1;color:#fff1c8;text-shadow:1px 2px #1b160f}
+.vhealthname{margin-bottom:3px;gap:4px}
+.vtime>span{font-size:clamp(25px,3.3vw,37px);font-variant-numeric:normal}
+.vtime>span,.fighter-info b,.pixel-fighter{filter:drop-shadow(2px 2px 0 #10100b)}
+#result-title{font-size:clamp(21px,5vw,29px);white-space:nowrap}
+.pixel-fighter{font-size:1.2em}
+.vhealthtrack{
+ --pixel-gap:2px;
+ position:relative;height:16px;box-sizing:border-box;
+ background:repeating-linear-gradient(0deg,#201e18 0 2px,#131812 2px 4px);
+ border:2px solid #e5e5ae;border-radius:0;
+ box-shadow:2px 3px 0 #16120c,0 0 0 1px #302b1b;
+ clip-path:polygon(3px 0,calc(100% - 3px) 0,calc(100% - 3px) 2px,100% 2px,100% calc(100% - 2px),calc(100% - 3px) calc(100% - 2px),calc(100% - 3px) 100%,3px 100%,3px calc(100% - 2px),0 calc(100% - 2px),0 2px,3px 2px);
+}
+.vhealthtrack i{
+ background:linear-gradient(180deg,#e3ff9b 0 24%,#9fda63 24% 53%,#70b746 53% 78%,#397a2f 78% 100%);
+ transition:width .15s steps(5,end);border-radius:0;
+}
+.graft .vhealthtrack{border-color:#f5d0a3}
+.graft .vhealthtrack i{
+ background:linear-gradient(180deg,#ffec9b 0 24%,#ffc45d 24% 53%,#ea8b37 53% 78%,#a95825 78% 100%);
+}
+.vhealthtrack::after{
+ content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(to right,transparent 0 calc(100% - var(--pixel-gap)),#292919 0 100%) 0 0/5% 100% repeat-x;
+}
+@media(orientation:portrait){.vhealthtrack{height:12px;--pixel-gap:1px}.vhealthname strong{font-size:clamp(15px,4.5vw,22px)}.vhealthname>span{font-size:13px}.vtime>span{font-size:29px}}
+@media(orientation:landscape) and (max-height:520px){.vhealthtrack{height:11px;--pixel-gap:1px}.vhealthname strong{font-size:19px}.vhealthname>span{font-size:13px}.vtime>span{font-size:25px}}
