@@ -1,0 +1,103 @@
+// Cinematic knockout shot and deterministic 3D victory confetti.
+// Both are presentation only. The authoritative 60 Hz match clock controls the beats.
+function createGraftKOShot(THREE, camera, target, graft, iap, aspect){
+ const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+ const pivot=V(graft.x,0,graft.z),from=camera.position.clone(),look=target.clone();
+ const flat=from.clone().sub(look);flat.y=0;flat.normalize();
+ const left=V(-flat.z,0,flat.x);
+ const back=V(-Math.sin(graft.yaw),0,-Math.cos(graft.yaw));
+ const side=V(back.z,0,-back.x);
+ // Put the camera behind the direction of the fall, but deliberately
+ // off-axis so the smaller IAP remains visible beyond GRAFT's silhouette.
+ const winner=V(iap.x,0,iap.z),rel=winner.clone().sub(pivot);
+ const sideScore=sign=>{
+  const c=pivot.clone().addScaledVector(back,4.15).addScaledVector(side,2.20*sign);
+  // Prefer the starting side unless that side puts the distant IAP behind the falling body.
+  const wall=Math.max(0,Math.abs(c.x)-5.5)+Math.max(0,Math.abs(c.z)-5.5);
+  return wall*1.8+.13*c.distanceTo(from)+Math.max(0,sign*rel.dot(side))*.75;
+ };
+ const sign=sideScore(1)<=sideScore(-1)?1:-1;
+ const final=pivot.clone().addScaledVector(back,4.15).addScaledVector(side,2.20*sign);final.y=1.83;
+ const pan=from.clone().addScaledVector(left,.66);
+ pan.lerp(pivot.clone().add(from.clone().sub(look)),.12);
+ const panLook=look.clone().lerp(pivot.clone().add(V(0,1.28,0)),.67).addScaledVector(left,.17);
+ const p0=pan.clone().sub(pivot),p1=final.clone().sub(pivot);
+ const theta0=Math.atan2(p0.x,p0.z),theta1=Math.atan2(p1.x,p1.z),delta=Math.atan2(Math.sin(theta1-theta0),Math.cos(theta1-theta0));
+ // After the body lands, dolly along the clear side to a closer winner shot.
+ // The body may remain at the edge, but IAP and the confetti become the focus.
+ const victory=winner.clone().addScaledVector(back,1.95).addScaledVector(side,2.42*sign);victory.y=1.38;
+ return {pivot,from,look,initialFov:camera.fov,pan,panLook,final,victory,theta0,delta,r0:Math.hypot(p0.x,p0.z),r1:Math.hypot(p1.x,p1.z),sign,back,side};
+}
+function sampleGraftKOShot(THREE, plan, age, points, aspect){
+ const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+ const e=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+ const mix=(x,y,t)=>x+(y-x)*t;
+ // Framing target tracks the arched rootstock through its rise, hover and plop.
+ const victoryBlend=e((age-DUEL_FINISH.celebrate)/55);
+ const body=points.graftCenter,hero=points.iapCenter;
+ const aim=body.clone().lerp(hero,.34+.66*victoryBlend);
+ aim.y=Math.max(.77+.24*victoryBlend,aim.y+.10+.20*victoryBlend);
+ let pos,target;
+ if(age<=14){
+  const u=e(age/14);pos=plan.from.clone().lerp(plan.pan,u);target=plan.look.clone().lerp(plan.panLook,u);
+ }else if(age<=55){
+  const u=e((age-14)/41),az=plan.theta0+plan.delta*u,r=mix(plan.r0,plan.r1,u);
+  pos=plan.pivot.clone().add(V(Math.sin(az)*r,mix(plan.pan.y,plan.final.y,u),Math.cos(az)*r));
+  target=plan.panLook.clone().lerp(aim,u);
+ }else{
+  pos=plan.final.clone().lerp(plan.victory,victoryBlend);target=aim;
+ }
+ // The dolly is independent of the actor. Fit the actual raised/fallen mesh
+ // landmarks into a perspective shot instead of chasing GRAFT with the camera.
+ const forward=target.clone().sub(pos).normalize(),right=forward.clone().cross(V(0,1,0)).normalize(),up=right.clone().cross(forward).normalize();
+ // Blend a wide KO composition into the winner's medium shot rather than
+ // trying to keep the very near, prone GRAFT in a tight victory portrait.
+ const fitFor=arr=>{
+  let tangent=0;
+  for(const p of arr){
+   const d=p.clone().sub(pos),z=Math.max(.35,d.dot(forward));
+   tangent=Math.max(tangent,Math.abs(d.dot(right))/z/Math.max(.32,aspect)/.86,Math.abs(d.dot(up))/z/.76);
+  }
+  return Math.atan(tangent)*360/Math.PI+3;
+ };
+ const min=aspect<.85?57:40,max=aspect<.85?104:94;
+ const limitFov=x=>Math.min(max,Math.max(min,x));
+ const wide=limitFov(fitFor(points.bounds)),heroFit=limitFov(Math.max(aspect<.85?57:48,fitFor(points.heroBounds||points.bounds)));
+ const fitted=mix(wide,heroFit,victoryBlend);
+ const fov=mix(plan.initialFov,fitted,e(age/18));
+ return {position:pos,target,fov};
+}
+function createVictoryConfetti(THREE,scene){
+ const palette=[0xffcb4e,0xff7164,0x4ed2ff,0x94e377,0xeb9aff,0xfff3bc,0x4d82e7];
+ const count=216,geo=new THREE.PlaneGeometry(1,1),mat=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,toneMapped:false});
+ const mesh=new THREE.InstancedMesh(geo,mat,count);mesh.name='Victory confetti';mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh);
+ const obj=new THREE.Object3D(),pieces=[];
+ let r=27183;const rand=()=>{r=(Math.imul(r,1664525)+1013904223)>>>0;return r/4294967296};
+ for(let i=0;i<count;i++){
+  const wave=Math.floor(i/36),side=i%2?1:-1;
+  const p={wave,side,delay:wave*1.02+rand()*.38,x:.20+rand()*.28,z:(rand()-.5)*.65,vx:side*(.25+rand()*.54),vz:(rand()-.5)*1.18,vy:3.1+rand()*1.35,w:.024+rand()*.025,h:.036+rand()*.046,rx:rand()*6.28,ry:rand()*6.28,rz:rand()*6.28,spin:3+rand()*6,drift:rand()*6.28};
+  pieces.push(p);mesh.setColorAt(i,new THREE.Color(palette[i%palette.length]));
+ }
+ mesh.instanceColor.needsUpdate=true;
+ const hide=()=>{mesh.visible=false};
+ function update(s){
+  const f=s?.finish,w=s?.winner;
+  if(!f||s.phase!=='knockout'||!['iap','graft'].includes(w)||f.age<DUEL_FINISH.celebrate){hide();return}
+  const t=(f.age-DUEL_FINISH.celebrate)/DUEL_HZ,duration=(DUEL_FINISH.end-DUEL_FINISH.celebrate)/DUEL_HZ,hero=s.players[w];
+  mesh.visible=true;const large=w==='graft',size=large?1.16:1,cy=Math.sin(hero.yaw),cz=Math.cos(hero.yaw);
+  for(let i=0;i<count;i++){
+   const p=pieces[i],u=t-p.delay,vy=p.vy*(large?1.23:1),drag=3.7;
+   const y=.12+(large?.38:.05)+vy*u-.5*drag*u*u;
+   if(u<0||y<.025){obj.position.set(0,-2,0);obj.scale.setScalar(0)}
+   else{
+    const fade=Math.min(1,y*8,Math.max(0,(duration-t)*4)),x=p.side*p.x+p.vx*u+.11*Math.sin(u*4+p.drift),z=p.z+p.vz*u+.09*Math.sin(u*5+p.drift);
+    obj.position.set(hero.x+x*cz+z*cy,y,hero.z-x*cy+z*cz);
+    obj.rotation.set(p.rx+u*p.spin,p.ry+u*p.spin*.63,p.rz+u*p.spin*.41);
+    obj.scale.set(p.w*size*fade,p.h*size*fade,1);
+   }
+   obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate=true;
+ }
+ return {mesh,update,hide};
+}

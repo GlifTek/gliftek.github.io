@@ -63,7 +63,7 @@ for (const own of ['iap', 'graft']) {
     }
     assert.equal(e.state.phase, 'knockout');
     assert.equal(e.attack(own, shortMove), false);
-    tick(e, 5 * DUEL_HZ);
+    tick(e, 10 * DUEL_HZ);
     assert.equal(e.state.phase, 'over');
     assert.equal(e.state.winner, own);
     assert.equal(e.state.players[target].hp, 0);

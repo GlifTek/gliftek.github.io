@@ -1,9 +1,9 @@
 // Shared, serializable 60 Hz combat simulation. This is a provisional ruleset:
 // damage, hit windows, ranges and movement values can all be replaced later.
-const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=5;
+const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=6;
 // Each beat is authoritative, shared by local practice and the network simulation.
 const DUEL_AMBUSH={climb:102,anticipate:60,bitePeriod:34,biteContact:19,release:40,counter:56};
-const DUEL_FINISH={hover:88,land:120,celebrate:150,end:282};
+const DUEL_FINISH={hover:88,land:120,celebrate:150,end:546};
 const DUEL_MOVES={
  iap:{
   beam:    {duration:4.0,hit:[.98,2.71],range:2.65,cone:.49,damage:22,stun:.38,knock:.25},

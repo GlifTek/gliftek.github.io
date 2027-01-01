@@ -12,6 +12,7 @@ function fail(error){console.error(error);$('loading').hidden=true;$('error').hi
 window.addEventListener('unhandledrejection',e=>{if(!ready)fail(e.reason)});
 let ready=false,paused=false,renderer,scene,camera,controls,meta,body,hand,geom,handGeom,clipData={},bladeData,bladeGroup,bladeObjects=[],baseDistance=3.2;
 let ambushRig=null,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,battleVoice=null;
+let koShot=null,victoryConfetti=null;
 const clock=new THREE.Clock();const worldRoot=new THREE.Group();const offset=new THREE.Vector3();
 const current=new THREE.Vector3(),temp=new THREE.Vector3(),camDelta=new THREE.Vector3(),targetDesired=new THREE.Vector3(),targetNow=new THREE.Vector3();
 let action=null,queued=null,idleTime=0,poseNow,poseTmp,poseStart,handPose,firstIdle;let fxSound=null;let loadDone=0;
@@ -962,6 +963,7 @@ function updateGraft(dt){
 }
 gbuttons.forEach(b=>b.addEventListener('click',()=>triggerGraft(b.dataset.graft)));
 function stopFighters(){
+ resetKOShot();victoryConfetti?.hide();
  queued=null;action=null;idleTime=0;offset.set(0,0,0);worldRoot.position.set(0,0,0);worldRoot.rotation.set(0,0,0);worldRoot.scale.setScalar(1);graftRoot.scale.setScalar(1);graftRoot.rotation.set(0,0,0);ambushGraft=null;ambushRoot=null;ambushDeparture=null;graftFinish=null;stopBattleVoice();vFlashFighter('iap',0);vFlashFighter('graft',0);
  if(poseNow){poseNow.set(firstIdle);setGeo(geom,poseNow)}
  if(hand)hand.visible=false;if(body){body.rotation.set(0,0,0);body.material[closedHandMatIndex].visible=true}if(bladeGroup)bladeGroup.visible=false;if(arcRoot)setArcVisible(false);if(whooshRoot)setWhooshVisible(false);
@@ -1130,6 +1132,7 @@ function startVersus(mode,own='iap',s=null){
  controls.target.set(0,1.14,0);camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(camera.aspect<.85?1.0:.15,.30,1).normalize(),5.25);controls.update();
 }
 function leaveVersus(){
+ resetKOShot();victoryConfetti?.hide();
  clearHeld();duel=null;duelView=null;duelMode='';duelSnapshots=[];worldRoot.rotation.y=0;
  $('match-hud').hidden=$('match-controls').hidden=$('match-result').hidden=$('net-lobby').hidden=true;
  closeNetwork();
@@ -1216,7 +1219,8 @@ function vRenderFinishIAP(p,s){
  }else if(celebrate){
   const k=f.age-DUEL_FINISH.celebrate,sec=k/60;
   ambushRig.render(poseNow,{stage:'victory',stageTick:k},{},sec);
-  const hop=k<98?.19*Math.pow(Math.max(0,Math.sin(sec*6.6)),2)*easeAmbush(sec/.3):0;
+  const remaining=(DUEL_FINISH.end-f.age)/60;
+  const hop=.19*Math.pow(Math.max(0,Math.sin(sec*6.6)),2)*easeAmbush(sec/.3)*easeAmbush(remaining/.42);
   worldRoot.position.y+=hop-vIAPFloor(poseNow)+.005;
  }else sample(clipData.idle,0,poseNow);
  setGeo(geom,poseNow);contactShadow.position.set(worldRoot.position.x,.006,worldRoot.position.z);contactShadow.material.opacity=.62*Math.exp(-worldRoot.position.y*1.4);
@@ -1268,7 +1272,13 @@ function vRenderGraft(p,s,dt){
    const m=duelKOPose(f.age);
    graftFinish={defeated:true,pose:m};graftIdle=f.age/60-dt;graftRecoil=0;versusGraftStep=0;
    graftRoot.rotation.x=m.pitch;
-   graftRoot.position.addScaledVector(GV(Math.sin(p.yaw),0,Math.cos(p.yaw)),-.46*m.launch);
+   // Backward travel makes the rootstock fly into the foreground and
+   // continue a little farther toward the lens on the downward plop.
+   const back=GV(-Math.sin(p.yaw),0,-Math.cos(p.yaw));
+   const travel=.72*m.launch+.18*m.fall*m.fall;
+   const roomX=Math.abs(back.x)>.001?(5.72-Math.abs(p.x)-2.55)/Math.abs(back.x):Infinity;
+   const roomZ=Math.abs(back.z)>.001?(5.72-Math.abs(p.z)-2.55)/Math.abs(back.z):Infinity;
+   graftRoot.position.addScaledVector(back,Math.min(travel,Math.max(.30,Math.min(roomX,roomZ))));
    gPose(dt);
    graftRoot.position.y+=1.02*m.height-vGraftFloor()+.01;graftRoot.updateMatrixWorld(true);
    vFlashFighter('graft',m.flash);
@@ -1281,7 +1291,42 @@ function vRenderGraft(p,s,dt){
  }else{gPose(dt);vFlashFighter('graft',0)}
  stepEffects(dt);
 }
+function resetKOShot(){
+ if(!koShot)return;
+ if(camera&&controls){
+  camera.position.copy(koShot.from);controls.target.copy(koShot.look);camera.fov=koShot.initialFov;camera.updateProjectionMatrix();
+  controls.enabled=true;controls.enableDamping=true;controls.update();
+ }
+ koShot=null;
+}
+function graftKOFramePoints(){
+ const bounds=[],heroBounds=[],add=(p,r,arr=bounds)=>{
+  arr.push(p.clone().add(GV(r,0,0)),p.clone().add(GV(-r,0,0)),
+   p.clone().add(GV(0,r,0)),p.clone().add(GV(0,-r,0)),
+   p.clone().add(GV(0,0,r)),p.clone().add(GV(0,0,-r)));
+ };
+ const bone=b=>b.getWorldPosition(new THREE.Vector3());
+ const R=graftRig,head=bone(R.head),hips=bone(R.pelvis),scion=bone(R.scion),graftCenter=head.clone().lerp(hips,.24).lerp(scion,.20);
+ add(head,.56);add(hips,.40);add(bone(R.chest),.46);add(bone(R.neck),.15);add(scion,.23);
+ add(bone(R.by['Branch L']),.28);add(bone(R.by['Branch R']),.28);
+ for(const a of R.arms){add(bone(a.elbow),.18);add(bone(a.wrist),.24)}
+ for(const l of R.legs){add(bone(l.knee),.21);add(bone(l.ankle),.16)}
+ const iapCenter=worldRoot.position.clone().add(GV(0,.55,0));
+ add(iapCenter,.51,heroBounds);add(worldRoot.position.clone().add(GV(0,.88,0)),.30,heroBounds);
+ bounds.push(...heroBounds);
+ return {graftCenter,iapCenter,bounds,heroBounds};
+}
+function vGraftKOCamera(s){
+ if(!koShot){
+  koShot=createGraftKOShot(THREE,camera,controls.target,s.players.graft,s.players.iap,camera.aspect);
+  controls.enabled=false;
+ }
+ const frame=sampleGraftKOShot(THREE,koShot,s.finish.age,graftKOFramePoints(),camera.aspect);
+ camera.position.copy(frame.position);controls.target.copy(frame.target);
+ camera.fov=frame.fov;camera.updateProjectionMatrix();camera.lookAt(frame.target);camera.updateMatrixWorld(true);
+}
 function vCamera(s,dt){
+ if(s.finish?.defeated.graft&&!s.finish.defeated.iap){vGraftKOCamera(s);return}
  const a=s.players.iap,b=s.players.graft,shoot=!!(s.ambush||s.finish);
  const ga=graftRig.scion.getWorldPosition(new THREE.Vector3()),iapTop=worldRoot.position.y+1.12;
  const graftTop=shoot?Math.max(ga.y+.42,graftRoot.position.y+.30):2.58;
@@ -1359,6 +1404,10 @@ function updateVersus(dt){
   }
  }
 
+ if(s.finish&&s.winner!=='draw'&&s.finish.age>=DUEL_FINISH.celebrate){
+  if(!victoryConfetti)victoryConfetti=createVictoryConfetti(THREE,scene);
+  victoryConfetti.update(s);
+ }else victoryConfetti?.hide();
  vCamera(s,dt);vHUD(s);
 }
 
