@@ -190,6 +190,7 @@ function bladeMesh(){
 // Arc Torrent: genuine 3D cone, white core, plasma shells, moving lightning
 // and blue illumination. The entire emitter pose is sampled from the approved attack.
 let arcData=null,arcRoot,arcDischarge,arcCharge,arcCore,arcAura,arcStreaks=[],arcMotes,arcLights=[],arcFlash;
+let arcContactFX=null,graftElectricity=null;
 const arcOrigin=new THREE.Vector3(),arcDirection=new THREE.Vector3(),arcZ=new THREE.Vector3(0,0,1);
 let arcStrength=0,arcChargeStrength=0,arcCue=0,arcCameraAngle=null,arcCameraManual=false;
 const ARC_LEN=1.65,ARC_SLOPE=Math.tan(13.5*Math.PI/180);
@@ -228,12 +229,13 @@ function createArcTorrent(){
  arcFlash=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,color:0xffffff,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false}));arcFlash.scale.set(.26,.26,1);arcCharge.add(arcFlash);
  for(let j=0;j<9;j++){let line=arcLine(4,0xbaf4ff,1,arcCharge);line.userData.spark=j;arcStreaks.push(line)}
  for(const [z,power] of [[.015,1.7],[.45,12],[1.1,18]]){
-  let light=new THREE.PointLight(0x248bff,0,2.8,2);light.position.z=z;light.userData.power=power;arcRoot.add(light);arcLights.push(light)
+  let light=new THREE.PointLight(0x248bff,0,2.8,2);light.position.z=z;light.userData.power=power;light.userData.baseZ=z;arcRoot.add(light);arcLights.push(light)
  }
+ arcContactFX=createArcContactFX(THREE,scene,renderer,arcDischarge);
 }
 function setArcVisible(on){
  if(!arcRoot)return;
- arcRoot.visible=on;if(!on){arcStrength=0;arcChargeStrength=0;arcLights.forEach(l=>l.intensity=0)}
+ arcRoot.visible=on;if(!on){arcStrength=0;arcChargeStrength=0;arcLights.forEach(l=>l.intensity=0);arcContactFX?.clear()}
 }
 function arcLoadSample(t){
  const frame=clamp(t*24,0,arcData.length-1),i=Math.floor(frame),j=Math.min(i+1,arcData.length-1),u=frame-i,a=arcData[i],b=arcData[j];
@@ -244,7 +246,7 @@ function arcLoadSample(t){
 function updateArc(t){
  if(!action||action.name!=='beam'||!arcData){setArcVisible(false);return;}
  arcLoadSample(t);
- const show=arcStrength>.0005||arcChargeStrength>.0005;arcRoot.visible=show;if(!show){arcLights.forEach(l=>l.intensity=0);return;}
+ const show=arcStrength>.0005||arcChargeStrength>.0005;arcRoot.visible=show;if(!show){arcLights.forEach(l=>l.intensity=0);arcContactFX?.clear();return;}
  arcRoot.position.copy(arcOrigin).addScaledVector(action.correction,smooth(t/action.clip.duration));
  arcRoot.quaternion.setFromUnitVectors(arcZ,arcDirection);
  const f=t*24,pulse=.98+.035*Math.sin(f*2.7)+.022*Math.cos(f*4.1),s=arcStrength;
@@ -273,7 +275,11 @@ function updateArc(t){
   p.setXYZ(k*2,x,y,z);p.setXYZ(k*2+1,x,y,z+.018+r()*.053);
  }
  p.needsUpdate=true;
- arcLights.forEach((l,i)=>l.intensity=l.userData.power*(i===0?Math.max(s,arcChargeStrength):s)*(1+.10*Math.sin(f*2.03)));
+ const contact=arcContactFX?.update(arcRoot,width,length,ARC_SLOPE,ARC_LEN,s,duelControl==='versus'&&graftRoot.visible);
+ arcLights.forEach((l,i)=>{
+  l.position.z=contact?.contact&&i>0?Math.min(l.userData.baseZ,Math.max(.015,contact.near-.065)):l.userData.baseZ;
+  l.intensity=l.userData.power*(i===0?Math.max(s,arcChargeStrength):s)*(1+.10*Math.sin(f*2.03))*(contact?.contact&&i>0?.44:1);
+ });
 }
 
 // Titan Uppercut: R02 approved 3D golden crescent, with the enlarged inward
@@ -595,6 +601,7 @@ const GD=new THREE.Vector3(.8299025,0,.5514424).normalize();
 const GV=(x,y,z)=>new THREE.Vector3(x,y,z);
 const graftRoot=new THREE.Group();graftRoot.name='GRAFT • The Orchard Keeper';
 let graftRig=null,graftMeshes=[],graftAction=null,graftQueue=null,graftIdle=0,graftRecoil=0,graftImpactSerial=0;
+let graftShock=0,graftShockClock=0,graftShockSoundAt=-Infinity;
 let graftEyelids=[],graftBlinkAmount=0,graftScionBlinkAmount=0;
 let duelControl='select',graftRecoilAmt=0,pickerMode='practice';
 const graftDefs={
@@ -784,6 +791,7 @@ async function loadGraft(){
  if(at!==data.byteLength)throw Error('GRAFT data size mismatch');
  graftRoot.position.set(0,.0004,0);graftRoot.rotation.y=Math.atan2(GD.x,GD.z);
  scene.add(graftRoot);graftRoot.updateMatrixWorld(true);graftRig.skeleton.update();createGraftEffects();
+ if(typeof arcContactFX!=='undefined')arcContactFX?.attach(graftMeshes);
 }
 function rootLocal(b){return graftRoot.worldToLocal(b.getWorldPosition(new THREE.Vector3()))}
 function aimBone(b,child,p){
@@ -890,6 +898,13 @@ function gPose(dt){
    for(let i=0;i<2;i++){const side=R.arms[i].s;goal(i,GV(side*.82,1.27,-.10),GV(side*.72,.94,-.18),GV(side*.5,.3,-.7),.15,w)}
   }
  }
+ // Electrical current produces short, involuntary contractions without
+ // moving the feet or overriding the knockout/victory animation.
+ if(graftShock>.02&&!graftFinish?.defeated&&duelControl==='versus'){
+  const sh=graftShock,j=Math.sin(graftShockClock*86)*sh,j2=Math.cos(graftShockClock*113)*sh;
+  crouch+=.032*sh+.023*j;lean+=.052*j;twist+=.06*j2;headPitch+=.07*j;neckPitch+=.085*j2;headYaw+=.036*j;branch+=.12*j2;
+  for(let i=0;i<2;i++){const side=R.arms[i].s;goal(i,GV(side*(.60+.025*j),1.09+.045*j2,.35),GV(side*.77,1.02,-.08),GV(-side*.25,.32,.84),.80,.32*sh)}
+ }
  // Reactive impact and full-body weight transfer while the feet remain on the floor.
  let recoil=graftRecoil>0?Math.sin(Math.min(1,graftRecoil/.44)*Math.PI):0;
  lean-=.17*recoil*graftRecoilAmt;crouch+=.08*recoil;headPitch-=.11*recoil;neckPitch-=.28*recoil;
@@ -990,6 +1005,16 @@ function gSound(kind){
  const o=ac.createOscillator(),og=ac.createGain();o.type='triangle';o.frequency.setValueAtTime(kind==='slam'?95:155,t);o.frequency.exponentialRampToValueAtTime(34,t+d*.9);og.gain.setValueAtTime(.001,t);og.gain.linearRampToValueAtTime(.19,t+.022);og.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(og);og.connect(fxGain);o.start(t);o.stop(t+d);
  }catch(e){console.warn('GRAFT sound',e)}
 }
+function playGraftShockCrackle(strength,tick){
+ if(strength<.04||!audioCtx||!fxGain||!soundOn||audioCtx.state!=='running'||tick-graftShockSoundAt<9)return;
+ graftShockSoundAt=tick;
+ try{
+  const ac=audioCtx,d=.115,b=ac.createBuffer(1,Math.ceil(ac.sampleRate*d),ac.sampleRate),data=b.getChannelData(0),rnd=rng((Math.floor(tick)*719+9187)>>>0);
+  for(let i=0;i<data.length;i++){const u=i/data.length,pulse=Math.pow(Math.max(0,Math.cos(u*26)),7);data[i]=(rnd()*2-1)*Math.pow(1-u,1.4)*(.17+.83*pulse)}
+  const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),gain=ac.createGain();
+  src.buffer=b;filter.type='highpass';filter.frequency.value=1500;gain.gain.value=.25*strength;src.connect(filter);filter.connect(gain);gain.connect(fxGain);src.start();
+ }catch(e){console.warn('Arc contact crackle',e)}
+}
 function impactFx(p,kind='wood'){
  gFxCenter.copy(p);gFx.position.copy(p);gFxTime=.42;gFxType=kind;gFx.visible=true;gRing.visible=kind==='slam'||kind==='snare';gRing.material.color.set(kind==='snare'?0xe8b16d:0xffc172);gGlowReset();
 }
@@ -1037,7 +1062,7 @@ function stopFighters(){
  if(poseNow){poseNow.set(firstIdle);setGeo(geom,poseNow)}
  if(hand)hand.visible=false;if(body){body.rotation.set(0,0,0);body.material[closedHandMatIndex].visible=true}if(bladeGroup)bladeGroup.visible=false;if(arcRoot)setArcVisible(false);if(whooshRoot)setWhooshVisible(false);
  if(fxSound){try{fxSound.stop()}catch(e){}fxSound=null}
- graftAction=null;graftQueue=null;graftRecoil=0;gFxTime=0;
+ graftAction=null;graftQueue=null;graftRecoil=0;gFxTime=0;graftShock=graftShockClock=0;graftShockSoundAt=-Infinity;graftElectricity?.clear();
  if(gFx)gFx.visible=false;if(rootFX)rootFX.visible=false;if(bloomFX)bloomFX.visible=false;
 }
 // Entry is a one-time, intentional activation after the assets have finished loading.
@@ -1634,7 +1659,10 @@ function updateVersus(dt){
  prepareWinnerShot(s);
  updateAnnouncer(s);updateIAPTaunt(s);updateGraftTaunt(s);
  if(victoryFrame?.taunt&&iapTauntAudioStart!==null&&audioCtx){const speech=audioCtx.currentTime-iapTauntAudioStart;victoryFrame.taunt.face=sampleIAPTauntFace(speech);victoryFrame.taunt.jaw=victoryFrame.taunt.face.jaw;victoryFrame.taunt.thumb=sampleIAPThumb(speech);}
+ graftShock=arcShockLevel(s);graftShockClock=s.tick/60;
  vRenderGraft(s.players.graft,s,dt);vRenderIAP(s.players.iap,s);
+ if(!graftElectricity&&graftShock>.025)graftElectricity=createGraftElectricity(THREE,scene);
+ graftElectricity?.update(graftMeshes,graftShock,s.tick);playGraftShockCrackle(graftShock,s.tick);
  if(!fullBloomTentacles)fullBloomTentacles=createBloomTentacles(THREE,scene);
  fullBloomTentacles.update(s);
  for(const e of s.events){
