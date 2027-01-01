@@ -11,6 +11,7 @@ function toast(msg){const e=$('toast');e.textContent=msg;e.hidden=false;clearTim
 function fail(error){console.error(error);$('loading').hidden=true;$('entry-screen').hidden=true;$('error').hidden=false;$('error-text').textContent=error?.message||String(error)}
 window.addEventListener('unhandledrejection',e=>{if(!ready)fail(e.reason)});
 let ready=false,entered=false,paused=false,renderer,scene,camera,controls,meta,body,hand,geom,handGeom,clipData={},bladeData,bladeGroup,bladeObjects=[],baseDistance=3.2;
+let pointHandAsset=null,thumbHandAsset=null;
 let ambushRig=null,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,battleVoice=null;
 let koShot=null,victoryShot=null,victoryFrame=null,victoryConfetti=null;
 const clock=new THREE.Clock();const worldRoot=new THREE.Group();const offset=new THREE.Vector3();
@@ -105,7 +106,7 @@ function dojo(){
  contactShadow=new THREE.Mesh(new THREE.PlaneGeometry(1.1,1.1),new THREE.MeshBasicMaterial({map:sh,transparent:true,depthWrite:false,opacity:.65}));contactShadow.rotation.x=-Math.PI/2;contactShadow.position.y=.006;scene.add(contactShadow);
 }
 let contactShadow;
-const assetFiles={"assets/announce-fight.mp3":"online-v02/audio/announce-fight.mp3?v=arcade-hud2","assets/announce-iap.mp3":"online-v02/audio/announce-iap.mp3?v=arcade-hud2","assets/announce-graft.mp3":"online-v02/audio/announce-graft.mp3?v=arcade-hud2","assets/ambush-crunch.mp3":"online-v02/audio/ambush-crunch.mp3?v=chomp1","assets/ambush-ah.mp3":"online-v02/audio/ambush-ah.mp3","assets/graft-ko-cry.mp3":"online-v02/audio/graft-ko-cry.mp3","assets/blades.json":"online-v02/effects/blades.json.gz","assets/dojo-groove.mp3":"online-v02/audio/dojo-groove.mp3","assets/flip.motion.gz":"online-v02/animations/flip.motion.gz","assets/flip.mp3":"online-v02/audio/flip.mp3","assets/iap.mesh":"online-v02/models/iap.mesh.gz","assets/idle.motion.gz":"online-v02/animations/idle.motion.gz","assets/kick.motion.gz":"online-v02/animations/kick.motion.gz","assets/kick.mp3":"online-v02/audio/kick.mp3","assets/left-hand.mesh":"online-v02/models/left-hand.mesh.gz","assets/metadata.json":"online-v02/models/metadata.json.gz","assets/normal.webp":"online-v02/textures/normal.webp","assets/skin.webp":"online-v02/textures/skin.webp","assets/uppercut-left.motion.gz":"online-v02/animations/uppercut-left.motion.gz","assets/uppercut.motion.gz":"online-v02/animations/uppercut.motion.gz","assets/uppercut.mp3":"online-v02/audio/uppercut.mp3","assets/beam-core.motion.gz":"online-v02/animations/beam-core.motion.gz","assets/arc-torrent.mp3":"online-v02/audio/arc-torrent.mp3","assets/arc-motion.json":"online-v02/effects/arc-motion.json.gz","assets/neck-transition.gz":"online-v02/animations/neck-transition.gz","assets/graft.mesh.gz":"online-v02/models/graft.mesh.gz"};
+const assetFiles={"assets/iap-thumb-hand.f32.gz":"online-v02/animations/iap-thumb-hand.f32.gz?v=taunt1","assets/iap-point-hand.f32.gz":"online-v02/animations/iap-point-hand.f32.gz?v=taunt1","assets/iap-victory-taunt.mp3":"online-v02/audio/iap-victory-taunt.mp3?v=taunt1","assets/announce-fight.mp3":"online-v02/audio/announce-fight.mp3?v=arcade-hud2","assets/announce-iap.mp3":"online-v02/audio/announce-iap.mp3?v=arcade-hud2","assets/announce-graft.mp3":"online-v02/audio/announce-graft.mp3?v=arcade-hud2","assets/ambush-crunch.mp3":"online-v02/audio/ambush-crunch.mp3?v=chomp1","assets/ambush-ah.mp3":"online-v02/audio/ambush-ah.mp3","assets/graft-ko-cry.mp3":"online-v02/audio/graft-ko-cry.mp3","assets/blades.json":"online-v02/effects/blades.json.gz","assets/dojo-groove.mp3":"online-v02/audio/dojo-groove.mp3","assets/flip.motion.gz":"online-v02/animations/flip.motion.gz","assets/flip.mp3":"online-v02/audio/flip.mp3","assets/iap.mesh":"online-v02/models/iap.mesh.gz","assets/idle.motion.gz":"online-v02/animations/idle.motion.gz","assets/kick.motion.gz":"online-v02/animations/kick.motion.gz","assets/kick.mp3":"online-v02/audio/kick.mp3","assets/left-hand.mesh":"online-v02/models/left-hand.mesh.gz","assets/metadata.json":"online-v02/models/metadata.json.gz","assets/normal.webp":"online-v02/textures/normal.webp","assets/skin.webp":"online-v02/textures/skin.webp","assets/uppercut-left.motion.gz":"online-v02/animations/uppercut-left.motion.gz","assets/uppercut.motion.gz":"online-v02/animations/uppercut.motion.gz","assets/uppercut.mp3":"online-v02/audio/uppercut.mp3","assets/beam-core.motion.gz":"online-v02/animations/beam-core.motion.gz","assets/arc-torrent.mp3":"online-v02/audio/arc-torrent.mp3","assets/arc-motion.json":"online-v02/effects/arc-motion.json.gz","assets/neck-transition.gz":"online-v02/animations/neck-transition.gz","assets/graft.mesh.gz":"online-v02/models/graft.mesh.gz"};
 async function readAsset(url,kind){
  const file=assetFiles[url];if(!file)throw Error('Unknown dojo asset: '+url);
  const response=await fetch(file,{cache:'default'});
@@ -405,7 +406,7 @@ let centerOnEnd=false;
 function updateFull(){const yes=!!(document.fullscreenElement||document.webkitFullscreenElement);$('fullscreen').setAttribute('aria-label',yes?'Exit fullscreen':'Enter fullscreen');$('full-label').textContent=yes?'Exit fullscreen':'Fullscreen';$('full-icon').innerHTML=yes?'<path d="M4 8h4V4m12 4h-4V4M8 20v-4H4m12 4v-4h4"/>':'<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>';setTimeout(resize,120)}
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement||document.webkitFullscreenElement){await (document.exitFullscreen?.()??document.webkitExitFullscreen?.())}else if(arena.requestFullscreen)await arena.requestFullscreen();else if(arena.webkitRequestFullscreen)arena.webkitRequestFullscreen();else{toast('Fullscreen is not supported by this browser. The arena already fills the viewport.')}}catch(e){toast('Fullscreen was unavailable. Open the arena directly in your browser.')}updateFull()};document.addEventListener('fullscreenchange',updateFull);document.addEventListener('webkitfullscreenchange',updateFull);
 let audioCtx=null,musicBuffer=null,musicSource=null,musicGain=null,fxGain=null,announcerGain=null,announcerSource=null,announcerPlayed=new Set(),musicOn=true,soundOn=true,fxBuffers={},audioLoading=false;
-const audioFiles={kick:'kick.mp3',flip:'flip.mp3',uppercut:'uppercut.mp3',beam:'arc-torrent.mp3',ambushAh:'ambush-ah.mp3',ambushCrunch:'ambush-crunch.mp3',graftCry:'graft-ko-cry.mp3',announceFight:'announce-fight.mp3',announceIAP:'announce-iap.mp3',announceGraft:'announce-graft.mp3'};
+const audioFiles={kick:'kick.mp3',flip:'flip.mp3',uppercut:'uppercut.mp3',beam:'arc-torrent.mp3',ambushAh:'ambush-ah.mp3',ambushCrunch:'ambush-crunch.mp3',iapTaunt:'iap-victory-taunt.mp3',graftCry:'graft-ko-cry.mp3',announceFight:'announce-fight.mp3',announceIAP:'announce-iap.mp3',announceGraft:'announce-graft.mp3'};
 const audioEncoded={};
 function prefetchAudio(){for(const [n,f] of Object.entries({...audioFiles,music:'dojo-groove.mp3'}))audioEncoded[n]=binary('assets/'+f).catch(()=>null)}
 async function getAudio(n,f){return (await audioEncoded[n])||await binary('assets/'+f)}
@@ -431,9 +432,11 @@ function applyAudioMix(instant=false){
  }
 }
 function stopAnnouncer(){
+ iapTauntAudioStart=null;
  if(announcerSource){const src=announcerSource;announcerSource=null;try{src.stop()}catch{}}
  applyAudioMix();
 }
+let iapTauntAudioStart=null;
 function updateAnnouncer(s){
  const cue=arcadeAnnouncerCue(s);
  if(!cue||announcerPlayed.has(cue)||!soundOn||audioCtx?.state!=='running'||!announcerGain||!fxBuffers[cue])return;
@@ -442,6 +445,15 @@ function updateAnnouncer(s){
  announcerSource=src;
  src.onended=()=>{if(announcerSource===src){announcerSource=null;applyAudioMix()}};
  try{src.start();announcerPlayed.add(cue);applyAudioMix()}catch(e){announcerSource=null;applyAudioMix();console.warn('Announcer playback',e)}
+}
+// Wait for the victory announcement to actually end, not just a guessed delay.
+function updateIAPTaunt(s){
+ if(s.phase!=='knockout'||s.winner!=='iap'||!s.finish||s.finish.age<DUEL_FINISH.celebrate)return;
+ const t=(s.finish.age-DUEL_FINISH.celebrate)/60;
+ if(t<IAP_TAUNT_START||t>(DUEL_FINISH.end-DUEL_FINISH.celebrate)/60-IAP_TAUNT_DURATION-.12||announcerSource||!announcerPlayed.has('announceIAP')||announcerPlayed.has('iapTaunt')||!soundOn||audioCtx?.state!=='running'||!announcerGain||!fxBuffers.iapTaunt)return;
+ const src=audioCtx.createBufferSource();src.buffer=fxBuffers.iapTaunt;src.connect(announcerGain);announcerSource=src;
+ src.onended=()=>{if(announcerSource===src){announcerSource=null;applyAudioMix()}};
+ try{src.start();iapTauntAudioStart=audioCtx.currentTime;announcerPlayed.add('iapTaunt');applyAudioMix()}catch(e){announcerSource=null;applyAudioMix();console.warn('IAP victory taunt',e)}
 }
 function playFX(name,seek=0){if(fxSound)try{fxSound.stop()}catch{};fxSound=null;if(audioCtx&&fxBuffers[name]){fxSound=audioCtx.createBufferSource();fxSound.buffer=fxBuffers[name];fxSound.connect(fxGain);const source=fxSound;if(seek<source.buffer.duration){source.start(0,seek);if(action?.name===name)action.audioStart=audioCtx.currentTime-seek;source.onended=()=>{if(fxSound===source)fxSound=null}}else{fxSound=null}} }
 // Battle cries are independent of the attacking fighter's existing animation audio.
@@ -542,6 +554,7 @@ async function boot(){
  m[10]=m[9].clone();let g=await Promise.all([loadGeo(meta.geometry,m),loadGeo(meta.leftGeometry,m)]);geom=g[0];body=geom.mesh;handGeom=g[1];hand=handGeom.mesh;worldRoot.add(body,hand);hand.visible=false;prepareTitanWhoosh();progress('Loading complete original mesh…');
  const tasks=Object.entries(meta.clips).filter(([name])=>name!=='beam').map(async ([name,c])=>{clipData[name]=await decodeClip(c,meta.geometry.samples);progress('Loading '+label[name]+'…')});
  tasks.push((async()=>{clipData.left=await decodeClip(meta.clips.uppercut,meta.leftGeometry.samples,meta.clips.uppercut.leftFile);progress('Loading articulated hand…')})());
+ tasks.push((async()=>{const [pointBytes,thumbBytes]=await Promise.all([gunzip('assets/iap-point-hand.f32.gz'),gunzip('assets/iap-thumb-hand.f32.gz')]);pointHandAsset=new Float32Array(pointBytes);thumbHandAsset=new Float32Array(thumbBytes);if([pointHandAsset,thumbHandAsset].some(a=>a.length!==9+meta.leftGeometry.samples*4))throw Error('Victory hand shape mismatch')})());
  tasks.push((async()=>{bladeData=await json('assets/blades.json');progress('Loading Razor Cyclone blades…')})());
  await Promise.all(tasks);
  const bc=meta.clips.beam,core=await decodeClip({...bc,frames:bc.coreFrames},meta.geometry.samples);
@@ -1303,11 +1316,20 @@ function vRenderFinishIAP(p,s){
   ambushRig.render(poseNow,{stage:'release',stageTick:f.age,fromLift:1},{},t);
   worldRoot.position.y+=Math.max(0,-vIAPFloor(poseNow));
  }else if(celebrate){
-  const k=f.age-DUEL_FINISH.celebrate,sec=k/60;
-  ambushRig.render(poseNow,{stage:'victory',stageTick:k},{lookYaw:victoryFrame?.lookYaw||0},sec);
+  const k=f.age-DUEL_FINISH.celebrate,sec=k/60,taunt=victoryFrame?.taunt||null;
+  if(taunt&&victoryFrame)worldRoot.position.addScaledVector(GV(Math.sin(victoryFrame.az),0,Math.cos(victoryFrame.az)),taunt.advance);
+  worldRoot.updateMatrixWorld(true);
+  const aim=victoryFrame?ambushRig.canonical(worldRoot.worldToLocal(victoryFrame.position.clone())):null;
+  ambushRig.render(poseNow,{stage:'victory',stageTick:k},{lookYaw:victoryFrame?.lookYaw||0,taunt,aim},sec);
   const remaining=(DUEL_FINISH.end-f.age)/60;
-  const hop=.19*Math.pow(Math.max(0,Math.sin(sec*6.6)),2)*easeAmbush(sec/.3)*easeAmbush(remaining/.42);
+  const hop=.19*Math.pow(Math.max(0,Math.sin(sec*6.6)),2)*easeAmbush(sec/.3)*easeAmbush(remaining/.42)*(1-(taunt?.blend||0));
   worldRoot.position.y+=hop-vIAPFloor(poseNow)+.005;
+  if(taunt?.point>.56&&pointHandAsset&&aim){
+   worldRoot.updateMatrixWorld(true);
+   const lens=ambushRig.canonical(worldRoot.worldToLocal(victoryFrame.position.clone()));
+   ambushRig.renderTauntHand(handPose,pointHandAsset,thumbHandAsset,lens,taunt.thumb);
+   setGeo(handGeom,handPose);hand.visible=true;body.material[closedHandMatIndex].visible=false;
+  }
  }else sample(clipData.idle,0,poseNow);
  setGeo(geom,poseNow);contactShadow.position.set(worldRoot.position.x,.006,worldRoot.position.z);contactShadow.material.opacity=.62*Math.exp(-worldRoot.position.y*1.4);
 }
@@ -1463,7 +1485,7 @@ function vHUD(s){
  const phase=$('match-phase'),phaseText=$('phase-text');
  const win=s.phase==='knockout'&&s.finish?.age>=DUEL_FINISH.celebrate&&['iap','graft'].includes(s.winner);
  const fight=arcadeFightBanner(s);
- phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);phase.classList.toggle('vfight',fight);phase.classList.toggle('vcountdown',s.phase==='countdown');
+ phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);phase.classList.toggle('vfight',fight);phase.classList.toggle('vcountdown',s.phase==='countdown');phase.classList.toggle('vtaunt',win&&s.winner==='iap'&&s.finish.age>=DUEL_FINISH.celebrate+60*1.84);
  let message;
  if(s.phase==='knockout'){
   const k=s.finish.age;phase.hidden=k>=45&&k<DUEL_FINISH.celebrate;
@@ -1502,6 +1524,8 @@ function updateVersus(dt){
  if(duelMode==='online'&&now-duelLastPing>2000){duelLastPing=now;vSend(netSocket,{t:'ping',at:now})}
  const s=duelView;if(!s)return;
  prepareWinnerShot(s);
+ updateAnnouncer(s);updateIAPTaunt(s);
+ if(victoryFrame?.taunt&&iapTauntAudioStart!==null&&audioCtx){const speech=audioCtx.currentTime-iapTauntAudioStart;victoryFrame.taunt.jaw=sampleIAPTauntJaw(speech);victoryFrame.taunt.thumb=sampleIAPThumb(speech);}
  vRenderGraft(s.players.graft,s,dt);vRenderIAP(s.players.iap,s);
  for(const e of s.events){
   if(!e||!Number.isInteger(e.id)||e.id<=duelEvent)continue;
@@ -1524,7 +1548,7 @@ function updateVersus(dt){
   if(!victoryConfetti)victoryConfetti=createVictoryConfetti(THREE,scene);
   victoryConfetti.update(s);
  }else victoryConfetti?.hide();
- vCamera(s,dt);vHUD(s);updateAnnouncer(s);
+ vCamera(s,dt);vHUD(s);
 }
 
 // Public matchmaking over one authenticated-by-origin, encrypted WebSocket

@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const read=n=>fs.readFileSync(path.join(__dirname,'../scripts',n),'utf8');
-const {THREE,DUEL_FINISH,createDuelEngine,createRoundSideShot,arcadeFightBanner,arcadeAnnouncerCue}=vm.runInNewContext([read('three-orbit.js'),read('combat.js'),read('ko-presentation.js'),';({THREE,DUEL_FINISH,createDuelEngine,createRoundSideShot,arcadeFightBanner,arcadeAnnouncerCue})'].join('\n'),{console});
+const {THREE,DUEL_FINISH,createDuelEngine,createRoundSideShot,arcadeFightBanner,arcadeAnnouncerCue,IAP_TAUNT_START,IAP_TAUNT_DURATION}=vm.runInNewContext([read('three-orbit.js'),read('combat.js'),read('ko-presentation.js'),';({THREE,DUEL_FINISH,createDuelEngine,createRoundSideShot,arcadeFightBanner,arcadeAnnouncerCue,IAP_TAUNT_START,IAP_TAUNT_DURATION})'].join('\n'),{console});
 test('each mode opens true side-on, with both full fighters framed left and right',()=>{
  for(const practiceFighter of [null,'iap','graft'])for(const aspect of [9/16,16/9,21/9,.45]){
   const s=createDuelEngine({practiceFighter}).state;
@@ -57,4 +57,20 @@ test('all three packaged voice files are mapped and nonempty',()=>{
   assert(dojo.includes('"assets/'+f+'":"online-v02/audio/'+f+'?v=arcade-hud2"'));
   assert(fs.statSync(path.join(__dirname,'../audio',f)).size>(name==='fight'?1500:5000));
  }
+});
+
+test('IAP taunt on the voice bus follows the announcer, plays once, then restores the mix',()=>{
+ const starts=[],g=()=>({gain:{value:0,setTargetAtTime(v){this.value=v}}});
+ const audioCtx={state:'running',currentTime:1,createBufferSource(){return {connect(g){this.bus=g},start(){starts.push(this)},stop(){this.onended?.()}}}};
+ const musicGain=g(),fxGain=g(),announcerGain=g(),fxBuffers={announceIAP:{duration:1.39},iapTaunt:{duration:3.2}};
+ const dojo=read('dojo.js'),source=dojo.slice(dojo.indexOf('function applyAudioMix('),dojo.indexOf('function playFX('));
+ const api=vm.runInNewContext('let soundOn=true,musicOn=true,announcerSource=null,announcerPlayed=new Set();\n'+source+'\n;({updateAnnouncer,updateIAPTaunt,stopAnnouncer})',{audioCtx,musicGain,fxGain,announcerGain,fxBuffers,arcadeAnnouncerCue,DUEL_FINISH,IAP_TAUNT_START,IAP_TAUNT_DURATION,console});
+ const s={phase:'knockout',winner:'iap',finish:{age:DUEL_FINISH.celebrate}};
+ api.updateAnnouncer(s);assert.equal(starts.length,1);
+ s.finish.age+=Math.ceil(60*IAP_TAUNT_START);api.updateIAPTaunt(s);assert.equal(starts.length,1);
+ starts[0].onended();api.updateIAPTaunt(s);api.updateIAPTaunt(s);assert.equal(starts.length,2);
+ assert.equal(starts[1].buffer,fxBuffers.iapTaunt);assert.equal(starts[1].bus,announcerGain);
+ assert.equal(musicGain.gain.value,.065);starts[1].onended();assert.equal(musicGain.gain.value,.27);
+ api.updateIAPTaunt(s);assert.equal(starts.length,2);
+ assert(fs.statSync(path.join(__dirname,'../audio/iap-victory-taunt.mp3')).size>20000);
 });

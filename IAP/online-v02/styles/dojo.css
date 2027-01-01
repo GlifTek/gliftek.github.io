@@ -300,3 +300,6 @@ body:is([data-fighter="iap"],[data-fighter="graft"]) .brand-mark,#result-title{
 }
 @media(orientation:portrait){.vhealthtrack{height:12px;--pixel-gap:1px}.vhealthname strong{font-size:clamp(15px,4.5vw,22px)}.vhealthname>span{font-size:13px}.vtime>span{font-size:29px}}
 @media(orientation:landscape) and (max-height:520px){.vhealthtrack{height:11px;--pixel-gap:1px}.vhealthname strong{font-size:19px}.vhealthname>span{font-size:13px}.vtime>span{font-size:25px}}
+
+/* Keep the pixel winner stamp visible without competing with the facial close-up. */
+#match-phase.vwinner.vtaunt{font-size:clamp(21px,min(6.2vw,5.2vh),44px);transition:font-size .25s ease}

@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const read=name=>fs.readFileSync(path.join(__dirname,'../scripts/',name),'utf8');
-const {THREE,createGraftKOShot,sampleGraftKOShot,createWinnerShot,sampleWinnerShot,createVictoryConfetti,DUEL_FINISH}=vm.runInNewContext([read('three-orbit.js'),read('combat.js'),read('ko-presentation.js'),';({THREE,createGraftKOShot,sampleGraftKOShot,createWinnerShot,sampleWinnerShot,createVictoryConfetti,DUEL_FINISH})'].join('\n'),{console});
+const {THREE,createGraftKOShot,sampleGraftKOShot,createWinnerShot,sampleWinnerShot,createVictoryConfetti,sampleIAPTaunt,sampleIAPThumb,sampleIAPTauntJaw,IAP_TAUNT_START,IAP_TAUNT_DURATION,DUEL_FINISH}=vm.runInNewContext([read('three-orbit.js'),read('combat.js'),read('ko-presentation.js'),';({THREE,createGraftKOShot,sampleGraftKOShot,createWinnerShot,sampleWinnerShot,createVictoryConfetti,sampleIAPTaunt,sampleIAPThumb,sampleIAPTauntJaw,IAP_TAUNT_START,IAP_TAUNT_DURATION,DUEL_FINISH})'].join('\n'),{console});
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const graft={x:.55,z:0,yaw:-Math.PI/2},iap={x:-.55,z:0,yaw:Math.PI/2};
 const bounds=(center,r)=>[V(r,0,0),V(-r,0,0),V(0,r,0),V(0,-r,0),V(0,0,r),V(0,0,-r)].map(p=>p.add(center));
@@ -73,4 +73,32 @@ test('both winners get a distinct face-first camera cut and a slow 24-degree orb
    }
   }
  }
+});
+
+test('IAP approaches, points, then retracts his index and points his thumb at himself on the final word',()=>{
+ const at=t=>sampleIAPTaunt(DUEL_FINISH.celebrate+60*t);
+ assert.equal(at(1).advance,0);assert.equal(at(1).point,0);
+ assert(at(1.9).advance>0);assert.equal(at(IAP_TAUNT_START+.2).point,1);
+ assert.equal(sampleIAPThumb(2.40),0);assert(sampleIAPThumb(2.61)>.45);
+ assert.equal(sampleIAPThumb(2.8),1);assert.equal(at(5.6).thumb,1);
+ assert(at(3).speaking);assert(!at(5.7).speaking);
+ assert.equal(sampleIAPTauntJaw(-.01),0);assert.equal(sampleIAPTauntJaw(IAP_TAUNT_DURATION),0);
+ assert(Array.from({length:180},(_,i)=>sampleIAPTauntJaw(i/60)).some(x=>x>.45));
+ assert(IAP_TAUNT_START+IAP_TAUNT_DURATION<(DUEL_FINISH.end-DUEL_FINISH.celebrate)/60);
+});
+test('original articulated hand supports distinct pointing-index and closed-index thumb poses',()=>{
+ const load=n=>{const b=require('node:zlib').gunzipSync(fs.readFileSync(path.join(__dirname,'../animations',n)));
+  return new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
+ const point=load('iap-point-hand.f32.gz'),thumb=load('iap-thumb-hand.f32.gz');
+ assert.equal(point.length,thumb.length);assert.equal(point.length,9+2121*4);
+ assert(point.every(Number.isFinite)&&thumb.every(Number.isFinite));
+ assert.deepEqual(Array.from(point.slice(0,3)),Array.from(thumb.slice(0,3)));
+ let indexRetracted=0,thumbExtended=0;
+ for(let i=9;i<point.length;i+=4){
+  const p=V(point[i],point[i+1],point[i+2]),t=V(thumb[i],thumb[i+1],thumb[i+2]);
+  const indexTip=V(...point.slice(6,9)),thumbTip=V(...thumb.slice(6,9));
+  if(p.distanceTo(indexTip)<.022&&t.distanceTo(indexTip)>.035)indexRetracted++;
+  if(t.distanceTo(thumbTip)<.022&&p.distanceTo(thumbTip)>.02)thumbExtended++;
+ }
+ assert(indexRetracted>5);assert(thumbExtended>5);
 });

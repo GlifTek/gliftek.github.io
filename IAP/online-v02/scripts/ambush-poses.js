@@ -209,11 +209,12 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   const climbBlend=climb?(ladder?ladder.frame.blend:ease(progress*2.8)):anticipate||bite?1:leaving?ease(progress)*Math.min(1,(aState.fromLift||0)*2):0;
   const hop=motion.hop||0,wind=motion.wind||0,contact=motion.contact||0,arch=motion.arch||0,land=motion.land||0;
   const victory=win?ease(t/.33):0,pump=win?.5+.5*Math.sin(t*7.6):0;
+  const taunt=win?motion.taunt:null,show=taunt?.blend||0,point=taunt?.point||0,thumb=taunt?.thumb||0,gait=taunt?.gait||0,walkPhase=taunt?.walkPhase||0;
   // Bend the whole torso toward the stalk. The head shares its torso parent;
   // it can rotate at the neck, but is never translated or scaled to reach.
-  const pitch=.15*runBlend+(.88-.18*wind+.07*contact)*climbBlend-(counter?.13:0)*(1-progress)-.42*arch-.10*land+.10*victory*pump;
+  const pitch=.15*runBlend+(.88-.18*wind+.07*contact)*climbBlend-(counter?.13:0)*(1-progress)-.42*arch-.10*land+.10*victory*pump*(1-show)+.055*point;
   const torsoQ=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),pitch);
-  transforms[0].copy(pivotMatrix(torsoPivot,torsoQ,V(0,-.022*climbBlend-.025*victory*pump,.012*climbBlend)));
+  transforms[0].copy(pivotMatrix(torsoPivot,torsoQ,V(0,-.022*climbBlend-.025*victory*pump*(1-show)-.010*gait*Math.abs(Math.sin(walkPhase)),.012*climbBlend)));
   const inTorso=p=>p.applyMatrix4(transforms[0]);
   for(const [index,c] of chains.entries()){
    const [, ,end]=c.j,sign=c.front?1:-1;
@@ -260,8 +261,24 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
      const g=inTorso(V(sign*.13,.045+.095*arch,.12-.12*arch));goal.lerp(g,weight);pole.lerp(inTorso(V(sign*.25,.17,.17)),weight);fp=-.22*arch;
     }
    }else if(win){
-    if(c.arm){const g=inTorso(V(sign*.23,.79+.09*pump,.15+.02*sign));goal.lerp(g,victory);pole.lerp(inTorso(V(sign*.38,.62,.10)),victory)}
-    else {const g=V(sign*.11,.065+.035*pump,.15);goal.lerp(g,victory)}
+    if(c.arm){
+     const g=inTorso(V(sign*.23,.79+.09*pump,.15+.02*sign));goal.lerp(g,victory);pole.lerp(inTorso(V(sign*.38,.62,.10)),victory);
+     if(show){
+      // A small arm swing during the approach, then one hand on the hip and
+      // the articulated index finger extended straight toward the lens.
+      const swing=Math.sin(walkPhase)*sign*gait;
+      goal.lerp(inTorso(V(sign*.18,.49+.035*swing,.14+.095*swing)),show);
+      if(c.front){
+       const aim=motion.aim||V(0,.96,1.4),shoulder=inTorso(c.j[0].clone()),direction=aim.clone().sub(shoulder).normalize();
+       const target=shoulder.clone().addScaledVector(direction,.30);target.x+=.035;target.y+=.025+.012*(taunt?.accent||0);
+       target.lerp(inTorso(V(.29,.66,.42)),thumb);
+       goal.lerp(target,point);pole.lerp(inTorso(V(.32,.45,.22)),point);
+      }else{goal.lerp(inTorso(V(-.22,.49,.095)),point);pole.lerp(inTorso(V(-.39,.48,.03)),point);}
+     }
+    }else{
+     const g=V(sign*.11,.065+.035*pump*(1-show),.15);goal.lerp(g,victory);
+     if(show){const swing=Math.sin(walkPhase+sign*Math.PI*.5),lift=Math.max(0,swing);goal.lerp(V(sign*.12,.054+.095*lift*gait,.145+.15*swing*gait),show);fp=-.24*swing*gait;}
+    }
    }
    chainPose(c,goal,pole,fp);
   }
@@ -269,7 +286,7 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   // around its neck pivot so the jaws close across (not down) the stalk.
   const climbingLook=climb?.40*(Math.PI/2)*ease(progress/.14)*(1-ease((progress-.88)/.12)):0;
   const turn=anticipate||bite||leaving?cap(motion.turn||0):0;
-  const headPitch=(-.14-.26*wind+.06*contact)*climbBlend-climbingLook-.72*arch-.12*victory;
+  const headPitch=(-.14-.26*wind+.06*contact)*climbBlend-climbingLook-.72*arch-.12*victory*(1-show)-.035*point+.035*(taunt?.accent||0)*point+.045*thumb;
   const headQ=new THREE.Quaternion().setFromEuler(new THREE.Euler(headPitch,.025*Math.sin(t*22)*contact+(win?(motion.lookYaw||0):0),0,'YXZ'));
   if(turn){
    // X runs along the actual animated stem; Y is the sideways bite
@@ -284,7 +301,7 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   transforms[1].copy(transforms[0]).multiply(pivotMatrix(headPivot,headQ));
   // Leave a small tooth-sized clearance on contact with the solid stalk.
   // The original lips, gums, teeth and tongue all follow the same jaw morph.
-  const jawOpen=anticipate||bite||leaving?(motion.jaw||0)+(1-(motion.jaw||0))*.13*turn:climb?.16*ease((progress-.82)/.18):ko?.88*arch:win?.40*victory*(.4+.6*pump):0;
+  const jawOpen=anticipate||bite||leaving?(motion.jaw||0)+(1-(motion.jaw||0))*.13*turn:climb?.16*ease((progress-.82)/.18):ko?.88*arch:win?.40*victory*(.4+.6*pump)*(1-show)+(taunt?.jaw||0):0;
   const trapezoid=anticipate||bite||leaving?jawOpen:0;
   const fade=run?ease(t/.12):leaving?ease(progress*2):1;
   const mouthCenter=mouth.clone().lerp(V(.001,.710,.420),jawOpen*turn).add(V(0,0,.032*turn*(1-jawOpen)));
@@ -319,6 +336,43 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   const points=[];for(let i=0;i<n;i++)if(mat[i]===1){const p=get(rest,i).add(get(jaw,i));if(wide)p.add(get(jawTrapezoid,i));points.push(p)}
   return points;
  };
+ // Render the original articulated hand, not a prop finger. The asset
+ // folds the other fingers and retains the original wrist topology and UVs.
+ function renderPointHand(out,asset,aim,weight=1,rollReference=null){
+  const M=transforms[4],read=i=>V(asset[i],asset[i+1],asset[i+2]).applyMatrix4(M);
+  const origin=read(0),knuckle=read(3),tip=read(6),axis=tip.clone().sub(knuckle).normalize();
+  const q=new THREE.Quaternion(),next=V();
+  for(let j=0;j<5;j++){
+   next.copy(knuckle).sub(origin).applyQuaternion(q).add(origin);
+   const desired=aim.clone().sub(next).normalize();
+   q.setFromUnitVectors(axis,desired);
+   if(rollReference){
+    const fingerBase=V(rollReference[3],rollReference[4],rollReference[5]).applyMatrix4(M).sub(origin).applyQuaternion(q);
+    const perpendicular=v=>v.addScaledVector(desired,-v.dot(desired)).normalize();
+    const from=perpendicular(fingerBase),to=perpendicular(V(0,-1,.30));
+    const roll=Math.atan2(desired.dot(from.clone().cross(to)),from.dot(to));
+    q.premultiply(new THREE.Quaternion().setFromAxisAngle(desired,roll));
+   }
+  }
+  const v=V(),target=V();
+  for(let i=0,j=9;i<out.length;i+=3,j+=4){
+   v.set(asset[j],asset[j+1],asset[j+2]).applyMatrix4(M);
+   target.copy(v).sub(origin).applyQuaternion(q).add(origin);
+   v.lerp(target,asset[j+3]*weight);model(v).toArray(out,i);
+  }
+  return {tip:model(tip.sub(origin).applyQuaternion(q).add(origin)),knuckle:model(knuckle.sub(origin).applyQuaternion(q).add(origin))};
+ }
+ // Curl the index into a fist while extending the thumb and pulling back.
+ // Both poses use the same original vertices and feathered wrist seam.
+ let thumbScratch=null,pointScratch=null;
+ function renderTauntHand(out,pointAsset,thumbAsset,lens,thumb){
+  const chest=V(.035,.71,.30).applyMatrix4(transforms[0]);
+  if(thumb<=0||!thumbAsset)return renderPointHand(out,pointAsset,lens);
+  if(thumb>=1)return renderPointHand(out,thumbAsset,chest,1,pointAsset);
+  pointScratch??=new Float32Array(out.length);thumbScratch??=new Float32Array(out.length);
+  renderPointHand(pointScratch,pointAsset,lens);renderPointHand(thumbScratch,thumbAsset,chest,1,pointAsset);
+  for(let i=0;i<out.length;i++)out[i]=mix(pointScratch[i],thumbScratch[i],thumb);
+ }
  const headAcross=()=>model(V(1,0,0).transformDirection(transforms[1]));
- return {render,canonical,model,climbAnchor,jointTips,expressionLipPoints,headAcross};
+ return {render,canonical,model,climbAnchor,jointTips,expressionLipPoints,headAcross,renderPointHand,renderTauntHand};
 }

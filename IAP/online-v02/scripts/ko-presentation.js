@@ -125,17 +125,42 @@ function createWinnerShot(THREE,camera,target,hero,winner,aspect){
 function sampleWinnerShot(THREE,plan,age,aspect){
  const elapsed=Math.max(0,Math.min(1,(age-DUEL_FINISH.celebrate)/(DUEL_FINISH.end-DUEL_FINISH.celebrate)));
  const turn=plan.sweep*elapsed,az=plan.az+turn;
- const position=plan.pivot.clone().add(new THREE.Vector3(Math.sin(az)*plan.radius,plan.large?1.98:.96,Math.cos(az)*plan.radius));
- const target=plan.pivot.clone().add(new THREE.Vector3(0,plan.large?1.83:.77,0));
+ const taunt=plan.winner==='iap'?sampleIAPTaunt(age):null;
+ const advance=taunt?.advance||0;
+ const dir=new THREE.Vector3(Math.sin(az),0,Math.cos(az));
+ const position=plan.pivot.clone().addScaledVector(dir,plan.radius+advance*.16);position.y=plan.large?1.98:.96;
+ const target=plan.pivot.clone().addScaledVector(dir,advance);target.y=plan.large?1.83:.77;
  // Upper-body portrait: room for the antenna/Scion, raised hands and jump.
  // Fit the horizontal silhouette on narrow phones without cutting off faces.
  const halfHeight=plan.large?1.00:.57,halfWidth=plan.large?.96:.40;
- const tangent=Math.max(halfHeight/plan.radius,halfWidth/Math.max(.32,aspect)/plan.radius);
+ const distance=plan.radius-advance*.84;
+ const tangent=Math.max(halfHeight/distance,halfWidth/Math.max(.32,aspect)/distance);
  const fov=Math.max(34,Math.min(95,2*Math.atan(tangent)*180/Math.PI+3));
  // Start squarely facing the lens. The body follows approximately half the
  // orbit, and the head independently tracks the remaining angle.
  const yaw=plan.az+turn*.55,lookYaw=turn*.45;
- return {position,target,fov,yaw,lookYaw,az,elapsed};
+ return {position,target,fov,yaw,lookYaw,az,elapsed,taunt};
+}
+// IAP's post-announcement victory taunt. All times are relative to the
+// authoritative celebration tick; the existing 6.6-second finish is preserved.
+const IAP_TAUNT_START=2.18,IAP_TAUNT_DURATION=3.2;
+const IAP_TAUNT_ENVELOPE=[0,0,5,10,15,27,69,96,100,98,86,62,45,31,28,30,31,33,32,32,40,83,99,100,99,91,75,53,35,18,13,12,12,11,10,14,49,82,98,100,98,91,79,59,41,22,8,5,3,2,0,0,0,0,5,34,54,61,57,49,45,46,47,52,59,67,73,71,60,49,43,47,68,84,83,64,32,13,18,24,29,44,61,74,79,76,64,41,21,13,23,35,43,47,54,65,72,71,60,43,35,30,22,12,2,0,5,35,78,97,100,100,100,99,88,58,34,21,6,1,0,2,13,39,68,85,91,89,78,68,64,70,76,79,82,86,95,99,100,100,100,100,100,96,76,53,50,53,49,37,40,69,91,99,100,98,85,58,32,28,33,45,54,57,62,83,98,99,96,93,91,91,91,91,92,94,93,91,86,76,65,56,49,41,30,13,2,0,0,0,0,0];
+function sampleIAPTauntJaw(seconds){
+ if(seconds<0||seconds>=IAP_TAUNT_DURATION)return 0;
+ const frame=seconds*60,i=Math.floor(frame),f=frame-i;
+ const a=IAP_TAUNT_ENVELOPE[i]||0,b=IAP_TAUNT_ENVELOPE[i+1]||0;
+ return .55*(a+(b-a)*f)/100;
+}
+function sampleIAPThumb(seconds){
+ const t=Math.max(0,Math.min(1,(seconds-2.46)/.30));return t*t*(3-2*t);
+}
+function sampleIAPTaunt(age){
+ const t=Math.max(0,(age-DUEL_FINISH.celebrate)/60);
+ const e=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
+ const walk=e((t-1.48)/.78),gait=e((t-1.48)/.17)*(1-e((t-2.08)/.20));
+ const point=e((t-1.84)/.32)*(1-.28*e((t-5.53)/.68));
+ return {time:t,advance:.34*walk,blend:e((t-1.42)/.30),walkPhase:(t-1.48)*Math.PI*2/0.43,gait,point,thumb:sampleIAPThumb(t-IAP_TAUNT_START),
+  jaw:sampleIAPTauntJaw(t-IAP_TAUNT_START),accent:.50+.50*Math.sin((t-IAP_TAUNT_START)*5.4),speaking:t>=IAP_TAUNT_START&&t<IAP_TAUNT_START+IAP_TAUNT_DURATION};
 }
 function createVictoryConfetti(THREE,scene){
  const palette=[0xffcb4e,0xff7164,0x4ed2ff,0x94e377,0xeb9aff,0xfff3bc,0x4d82e7];
