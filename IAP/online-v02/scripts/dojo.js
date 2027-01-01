@@ -13,7 +13,7 @@ window.addEventListener('unhandledrejection',e=>{if(!ready)fail(e.reason)});
 let ready=false,entered=false,paused=false,renderer,scene,camera,controls,meta,body,hand,geom,handGeom,clipData={},bladeData,bladeGroup,bladeObjects=[],baseDistance=3.2;
 let pointHandAsset=null,thumbHandAsset=null;
 let ambushRig=null,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,battleVoice=null;
-let koShot=null,victoryShot=null,victoryFrame=null,victoryConfetti=null;
+let koShot=null,victoryShot=null,victoryFrame=null,victoryConfetti=null,ambushCloseShot=null;
 const clock=new THREE.Clock();const worldRoot=new THREE.Group();const offset=new THREE.Vector3();
 const current=new THREE.Vector3(),temp=new THREE.Vector3(),camDelta=new THREE.Vector3(),targetDesired=new THREE.Vector3(),targetNow=new THREE.Vector3();
 let action=null,queued=null,idleTime=0,poseNow,poseTmp,poseStart,handPose,firstIdle;let fxSound=null;let loadDone=0;
@@ -1404,8 +1404,11 @@ function resetKOShot(){
  if(original&&camera&&controls){
   camera.position.copy(original.from);controls.target.copy(original.look);camera.fov=original.initialFov;camera.updateProjectionMatrix();
   controls.enabled=true;controls.enableDamping=true;controls.update();
+ }else if(ambushCloseShot&&camera&&controls){
+  camera.position.copy(controls.target).add(ambushCloseShot.offset);camera.fov=ambushCloseShot.initialFov;camera.updateProjectionMatrix();
+  controls.enabled=true;controls.enableDamping=true;controls.update();
  }
- koShot=null;victoryShot=null;victoryFrame=null;
+ koShot=null;victoryShot=null;victoryFrame=null;ambushCloseShot=null;
 }
 function prepareWinnerShot(s){
  if(!s.finish||s.finish.age<DUEL_FINISH.celebrate||!['iap','graft'].includes(s.winner))return;
@@ -1447,13 +1450,35 @@ function vRoundCamera(s){
  camera.fov=frame.fov;camera.updateProjectionMatrix();controls.update();controls.enableDamping=true;
  camera.updateMatrixWorld(true);
 }
+function vAmbushCloseCamera(s,dt){
+ const stage=s.ambush?.stage,active=stage==='anticipate'||stage==='bite';
+ if(!active&&!ambushCloseShot)return false;
+ if(s.finish){const base=ambushCloseShot;if(base){camera.position.copy(controls.target).add(base.offset);camera.fov=base.initialFov;camera.updateProjectionMatrix();}ambushCloseShot=null;controls.enabled=true;return false}
+ const facing=gFacing();
+ const a=s.players.iap,b=s.players.graft,mid=GV((a.x+b.x)/2,1.18,(a.z+b.z)/2);
+ if(!ambushCloseShot){ambushCloseShot=createAmbushCloseShot(THREE,camera,controls.target,facing);ambushCloseShot.wideOffset=controls.target.clone().sub(mid);controls.enabled=false;}
+ const P=ambushCloseShot;
+ P.weight=P.reverse?(active?1:0):clamp(P.weight+(active?1:-1)*dt/(active?.43:.46),0,1);
+ const wideMid=mid.clone().addScaledVector(P.wideOffset,active?1:P.weight);
+ // Filter small vertical head jolts so the lens does not shake with each bite.
+ const stem=stemBiteCenter(),scion=graftRig.scion.getWorldPosition(new THREE.Vector3()),hero=worldRoot.position.clone();
+ if(active||!P.aim){
+  if(!P.aim)P.aim={stem:stem.clone(),scion:scion.clone(),hero:hero.clone()};
+  const q=1-Math.exp(-dt*13);P.aim.stem.lerp(stem,q);P.aim.scion.lerp(scion,q);P.aim.hero.lerp(hero,q);
+ }
+ const frame=sampleAmbushCloseShot(THREE,P,P.aim.stem,P.aim.scion,P.aim.hero,facing,wideMid,camera.aspect,P.weight);
+ camera.position.copy(frame.position);controls.target.copy(frame.target);camera.fov=frame.fov;camera.updateProjectionMatrix();camera.lookAt(frame.target);camera.updateMatrixWorld(true);
+ if(!active&&P.weight<=0){ambushCloseShot=null;controls.enabled=true;controls.enableDamping=true;controls.update();}
+ return true;
+}
 function vCamera(s,dt){
- if(s.phase==='countdown'){vRoundCamera(s);return}
+ if(s.phase==='countdown'){ambushCloseShot=null;vRoundCamera(s);return}
  if(victoryFrame&&s.finish&&s.finish.age>=DUEL_FINISH.celebrate){
-  camera.position.copy(victoryFrame.position);controls.target.copy(victoryFrame.target);
+  ambushCloseShot=null;camera.position.copy(victoryFrame.position);controls.target.copy(victoryFrame.target);
   camera.fov=victoryFrame.fov;camera.updateProjectionMatrix();camera.lookAt(victoryFrame.target);camera.updateMatrixWorld(true);return;
  }
- if(s.finish?.defeated.graft&&!s.finish.defeated.iap){vGraftKOCamera(s);return}
+ if(s.finish?.defeated.graft&&!s.finish.defeated.iap){ambushCloseShot=null;vGraftKOCamera(s);return}
+ if(vAmbushCloseCamera(s,dt))return;
  const a=s.players.iap,b=s.players.graft,shoot=!!(s.ambush||s.finish);
  const ga=graftRig.scion.getWorldPosition(new THREE.Vector3()),iapTop=worldRoot.position.y+1.12;
  const graftTop=shoot?Math.max(ga.y+.42,graftRoot.position.y+.30):2.58;

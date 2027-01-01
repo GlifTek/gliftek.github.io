@@ -27,6 +27,48 @@ function arcadeAnnouncerCue(s){
  }
  return null;
 }
+// A dedicated close attack shot. Keep the existing direction from which the
+// fight is being viewed, orbit to the side of the stalk, and dolly physically
+// closer instead of just changing the lens. Framing is in world coordinates.
+function createAmbushCloseShot(THREE,camera,target,facing){
+ const offset=camera.position.clone().sub(target);
+ const right=new THREE.Vector3(facing.z,0,-facing.x).normalize();
+ // The original sideways jaw is authored for this profile. If the fight
+ // is being seen from the other side, use a clean cinematic cut instead
+ // of exposing the back of the mouth or spinning through the fighters.
+ const reverse=offset.dot(right)<0;
+ return {offset,initialFov:camera.fov,side:1,reverse,weight:0,aim:null};
+}
+function sampleAmbushCloseShot(THREE,plan,stem,scion,hero,facing,wideTarget,aspect,weight){
+ const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+ const k=Math.max(0,Math.min(1,weight)),e=k*k*(3-2*k);
+ const right=V(facing.z,0,-facing.x).normalize();
+ // Aim near the bite and upper torso, not at GRAFT's feet.
+ const closeTarget=stem.clone().lerp(hero.clone().add(V(0,.66,0)),aspect<.85?.35:.42);
+ closeTarget.y-=.11;
+ const dir=right.multiplyScalar(plan.side).addScaledVector(facing,.23).normalize();
+ const wideAz=Math.atan2(plan.offset.x,plan.offset.z),closeAz=Math.atan2(dir.x,dir.z);
+ const delta=Math.atan2(Math.sin(closeAz-wideAz),Math.cos(closeAz-wideAz));
+ const az=wideAz+delta*e;
+ const wideDistance=Math.hypot(plan.offset.x,plan.offset.z),closeDistance=aspect<.85?1.78:1.80;
+ const radius=wideDistance+(closeDistance-wideDistance)*e;
+ const height=plan.offset.y+(.28-plan.offset.y)*e;
+ const target=wideTarget.clone().lerp(closeTarget,e);
+ const position=target.clone().add(V(Math.sin(az)*radius,height,Math.cos(az)*radius));
+ const closePos=closeTarget.clone().addScaledVector(dir,closeDistance).add(V(0,.28,0));
+ const view=closePos.clone().sub(closeTarget),dist=view.length();view.normalize();
+ const sideVec=V(0,1,0).cross(view).normalize(),up=view.clone().cross(sideVec);
+ let tan=0;
+ // Skin landmarks plus clearance around the entire upper IAP silhouette
+ // and Scion crown. Deliberately crop GRAFT's lower body in this close-up.
+ const narrow=aspect<.85,marks=[[hero.clone().add(V(0,.55,0)),narrow?.29:.40],[stem,narrow?.22:.26],[scion,narrow?.23:.30]];
+ for(const [center,r] of marks)for(const p of [V(r,0,0),V(-r,0,0),V(0,r,0),V(0,-r,0),V(0,0,r),V(0,0,-r)]){
+  const q=center.clone().add(p).sub(closeTarget),d=Math.max(.40,dist-q.dot(view));
+  tan=Math.max(tan,Math.abs(q.dot(sideVec))/d/Math.max(.30,aspect)/(narrow?.91:.83),Math.abs(q.dot(up))/d/.81);
+ }
+ const closeFov=Math.max(aspect<.85?39:35,Math.min(95,Math.atan(tan)*360/Math.PI+3));
+ return {position,target,fov:plan.initialFov+(closeFov-plan.initialFov)*e,weight:k};
+}
 // Cinematic knockout shot and deterministic 3D victory confetti.
 // Both are presentation only. The authoritative 60 Hz match clock controls the beats.
 function createGraftKOShot(THREE, camera, target, graft, iap, aspect){
@@ -145,27 +187,29 @@ function sampleWinnerShot(THREE,plan,age,aspect){
 // authoritative celebration tick; the existing 6.6-second finish is preserved.
 const IAP_TAUNT_START=2.18,IAP_TAUNT_DURATION=3.2;
 const IAP_TAUNT_ENVELOPE=[0,2,4,6,8,15,20,100,100,100,100,92,47,31,16,16,18,20,21,25,23,28,100,100,100,100,100,70,49,18,10,8,8,8,7,6,11,57,100,100,100,100,100,87,63,26,8,5,5,4,4,3,2,2,3,3,57,95,92,65,57,61,67,61,82,91,92,94,88,66,30,23,53,100,100,82,31,11,5,10,13,15,28,75,100,76,88,37,14,6,6,16,29,41,35,44,56,69,72,35,11,11,11,5,2,1,0,4,27,85,100,100,100,100,100,100,46,18,5,3,3,1,2,7,28,94,100,100,100,96,52,56,81,86,90,89,99,100,100,100,100,100,100,100,100,63,30,30,44,33,17,17,56,96,100,100,100,66,26,12,17,20,30,44,38,34,100,100,100,99,100,100,100,100,100,100,100,100,100,99,79,50,36,29,16,12,4,1,0,0,0,0,0];
-// Visemes are hand-timed to the recorded line's syllable onsets and vowel
-// peaks. The measured amplitude only adds smaller jaw accents between them.
-// [jaw, rounded/pushed-out lips, widened lips, closed lips, teeth, tongue].
+// The actual 3.2s recording begins with three little "ha ha ha" laughs,
+// then the words. The dialogue landmarks were estimated from a phonetic
+// forced alignment against the original recording, refined against its
+// actual voiced peaks and consonant/silence boundaries.
 const IAP_VISEMES={
- REST:[0,0,0,0,0,0],M:[0,0,.07,1,0,0],TH:[.17,0,.18,0,.28,.65],
- AE:[.55,0,.35,0,0,0],A:[.48,.04,.14,0,0,0],AH:[.36,.07,.12,0,0,0],
- T:[.12,0,.22,0,.72,.20],S:[.11,0,.54,0,1,0],
- W:[.14,.84,0,0,0,0],OO:[.31,1,0,0,0,0],OH:[.42,.73,0,0,0,0],
- G:[.20,.05,.16,0,.18,.12],EH:[.40,0,.38,0,0,0],
- F:[.11,.06,.12,0,1,0],R:[.21,.37,.04,0,0,.12],
- IH:[.26,0,.36,0,.10,0],N:[.10,0,.24,0,.36,.30],EE:[.28,0,1,0,.14,0]
+ REST:[0,0,0,0,0,0],M:[0,0,.04,1,0,0],TH:[.095,0,.10,0,.20,.45],
+ AE:[.30,0,.22,0,0,0],AH:[.24,.045,.08,0,0,0],
+ T:[.065,0,.13,0,.51,.12],S:[.065,0,.33,0,.82,0],
+ W:[.085,.45,0,0,0,0],Y:[.085,0,.33,0,0,0],OO:[.19,.65,0,0,0,0],OH:[.25,.50,0,0,0,0],
+ G:[.09,.02,.09,0,.10,.07],EH:[.29,0,.26,0,0,0],
+ F:[.065,.03,.08,0,.76,0],R:[.13,.23,.02,0,0,.07],
+ IH:[.16,0,.24,0,.06,0],N:[.06,0,.14,0,.22,.20],EE:[.18,0,.67,0,.09,0]
 };
-// "That's / what / you / get / for / messin' / wiss / me!"
+// Segment boundaries in seconds of the packaged victory taunt. Adjacent
+// mouth targets overlap for about 35ms instead of holding or exaggerating
+// an entire syllable. Use the REAL soundtrack envelope for the jaw.
 const IAP_SPEECH_TRACK=[
- [0,'REST'],[.075,'TH'],[.14,'AE'],[.21,'T'],[.28,'S'],[.34,'W'],
- [.40,'AH'],[.46,'T'],[.53,'REST'],[.59,'W'],[.66,'OO'],[.75,'OO'],[.81,'REST'],
- [.92,'G'],[1.01,'EH'],[1.10,'EH'],[1.16,'T'],[1.21,'F'],[1.27,'OH'],
- [1.38,'R'],[1.47,'REST'],[1.54,'M'],[1.63,'M'],[1.72,'EH'],[1.82,'EH'],
- [1.93,'S'],[2.03,'S'],[2.11,'IH'],[2.22,'N'],[2.29,'W'],
- [2.37,'W'],[2.44,'IH'],[2.53,'S'],[2.62,'S'],[2.70,'M'],[2.76,'M'],
- [2.84,'EE'],[2.98,'EE'],[3.08,'EE'],[3.17,'REST'],[3.2,'REST']
+ [.89,'REST'],[.940,'TH'],[1.018,'AE'],[1.159,'T'],[1.218,'S'],
+ [1.320,'W'],[1.395,'AH'],[1.463,'T'],[1.535,'Y'],[1.600,'OO'],
+ [1.680,'G'],[1.805,'EH'],[1.934,'T'],[1.990,'F'],[2.068,'OH'],
+ [2.114,'R'],[2.169,'M'],[2.287,'EH'],[2.425,'S'],[2.533,'IH'],
+ [2.588,'N'],[2.636,'W'],[2.670,'IH'],[2.705,'S'],[2.745,'M'],
+ [2.793,'EE'],[3.095,'REST'],[3.2,'REST']
 ];
 const iapSpeechEase=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 function sampleIAPTauntFace(seconds){
@@ -176,15 +220,27 @@ function sampleIAPTauntFace(seconds){
   return {...empty,smile:.35*iapSpeechEase(t/.22),blink:iapSpeechEase((t-.28)/.075)*(1-iapSpeechEase((t-.395)/.15))};
  }
  if(seconds<0)return empty;
- let i=0;while(i<IAP_SPEECH_TRACK.length-2&&seconds>IAP_SPEECH_TRACK[i+1][0])i++;
- const a=IAP_SPEECH_TRACK[i],b=IAP_SPEECH_TRACK[i+1],u=iapSpeechEase((seconds-a[0])/(b[0]-a[0]));
- const from=IAP_VISEMES[a[1]],to=IAP_VISEMES[b[1]],p=from.map((v,k)=>v+(to[k]-v)*u);
  const frame=seconds*60,j=Math.floor(frame),f=frame-j,amp=((IAP_TAUNT_ENVELOPE[j]||0)*(1-f)+(IAP_TAUNT_ENVELOPE[j+1]||0)*f)/100;
- return {...empty,jaw:p[0]*(.78+.22*amp)*(1-p[3]),round:p[1],spread:p[2],seal:p[3],teeth:p[4],tongue:p[5]};
+ // Let the laugh just bounce a little open/closed with its actual three
+ // audible bursts. No word consonants, forced round lips, or exaggerated AH.
+ if(seconds<.89){
+  const lift=iapSpeechEase((seconds-.045)/.06)*(1-iapSpeechEase((seconds-.80)/.09));
+  return {...empty,jaw:.16*amp*lift,smile:.27*lift,spread:.07*amp*lift};
+ }
+ let i=0;while(i<IAP_SPEECH_TRACK.length-2&&seconds>=IAP_SPEECH_TRACK[i+1][0])i++;
+ const a=IAP_SPEECH_TRACK[i],b=IAP_SPEECH_TRACK[i+1];
+ let p=IAP_VISEMES[a[1]];
+ const atStart=seconds-a[0],atEnd=b[0]-seconds;
+ // Coarticulate around boundaries, but don't force a vowel in gaps.
+ const blend=(from,to,u)=>from.map((v,k)=>v+(to[k]-v)*u);
+ if(i>0&&atStart<.018)p=blend(IAP_VISEMES[IAP_SPEECH_TRACK[i-1][1]],p,.5+.5*iapSpeechEase(atStart/.018));
+ else if(atEnd<.018)p=blend(p,IAP_VISEMES[b[1]],.5*(1-iapSpeechEase(atEnd/.018)));
+ const active=.35+.65*amp;
+ return {...empty,jaw:p[0]*active*(1-p[3]),round:p[1]*(.82+.18*amp),spread:p[2]*(.88+.12*amp),seal:p[3],teeth:p[4],tongue:p[5]};
 }
 function sampleIAPTauntJaw(seconds){return sampleIAPTauntFace(seconds).jaw}
 function sampleIAPThumb(seconds){
- const t=Math.max(0,Math.min(1,(seconds-2.50)/.26));return t*t*(3-2*t);
+ const t=Math.max(0,Math.min(1,(seconds-2.57)/.215));return t*t*(3-2*t);
 }
 function sampleIAPTaunt(age){
  const t=Math.max(0,(age-DUEL_FINISH.celebrate)/60);
