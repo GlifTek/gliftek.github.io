@@ -37,8 +37,8 @@ function shot(s){
   expected.addScaledVector(right,side*(arm?.018:.025)).addScaledVector(dir,-.045);if(!arm)expected.y+=.018;
   return tips[i].distanceTo(expected);
  });
- const headAxis=ambushRig.headAcross().applyQuaternion(worldRoot.quaternion),stemAxis=new THREE.Vector3(0,1,0).applyQuaternion(graftRig.neck.getWorldQuaternion(new THREE.Quaternion()));
- return {errors,finite:poseNow.every(Number.isFinite),floor:vIAPFloor(poseNow),position:worldRoot.position.toArray(),pose:poseNow.slice(),stemAlignment:Math.abs(headAxis.dot(stemAxis))};
+ const headAxis=ambushRig.headAcross().applyQuaternion(worldRoot.quaternion),headUp=ambushRig.headUp().applyQuaternion(worldRoot.quaternion),headForward=ambushRig.headForward().applyQuaternion(worldRoot.quaternion),stemAxis=new THREE.Vector3(0,1,0).applyQuaternion(graftRig.neck.getWorldQuaternion(new THREE.Quaternion()));
+ return {errors,finite:poseNow.every(Number.isFinite),floor:vIAPFloor(poseNow),position:worldRoot.position.toArray(),pose:poseNow.slice(),stemAlignment:Math.abs(headAxis.dot(stemAxis)),jawAxis:Math.abs(headUp.dot(stemAxis)),forwardAxis:Math.abs(headForward.dot(stemAxis))};
 }
 function expressionArea(wide){
  const p=ambushRig.expressionLipPoints(wide).map(v=>[v.x,v.y]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
@@ -52,10 +52,18 @@ function speechPose(face){
  ambushRig.render(result,{stage:'victory',stageTick:300},{taunt:{blend:1,point:1,jaw:face.jaw,face}},5);
  return result;
 }
-;({init,shot,THREE,DUEL_AMBUSH,sampleIAPClimb,IAP_CLIMB_TRACKS,expressionArea,speechPose});
+function tauntPose(thumb){
+ const out=new Float32Array(rest.length),hand=new Float32Array(2121*3),aim=new THREE.Vector3(.1,.95,1.5);
+ ambushRig.render(out,{stage:'victory',stageTick:300},{taunt:{blend:1,point:1,thumb,jaw:0,accent:0},aim},5);
+ ambushRig.renderTauntHand(hand,pointHand,thumbHand,aim,thumb);
+ return {joint:ambushRig.tauntJointFrame(),hand,body:out};
+}
+;({init,shot,THREE,DUEL_AMBUSH,sampleIAPClimb,IAP_CLIMB_TRACKS,expressionArea,speechPose,tauntPose});
 `;
 const bytes=gun('models/graft.mesh.gz'),graftBytes=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
-const api=vm.runInNewContext(script,{console,performance,rest,beam,blinkPose,geo,graftBytes,document:{querySelectorAll:()=>[]}});
+const arr=n=>{const b=gun('animations/'+n);return new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
+const pointHand=arr('iap-point-hand.f32.gz'),thumbHand=arr('iap-thumb-hand.f32.gz');
+const api=vm.runInNewContext(script,{console,performance,rest,beam,blinkPose,geo,graftBytes,pointHand,thumbHand,document:{querySelectorAll:()=>[]}});
 const p=(id,x,z,yaw)=>({id,x,z,yaw,hp:100,step:0,stun:0,flash:0,vx:0,vz:0,move:null});
 const S={tick:500,ambush:null,finish:null,winner:null,players:{iap:p('iap',0,-.72,0),graft:p('graft',0,0,0)}};
 
@@ -103,6 +111,11 @@ test('the original mesh head rolls across the animated stalk throughout the bite
    S.tick=800+k;S.ambush={stage,stageTick:k,lift:1,vault:0};
    const x=api.shot(S);
    assert(x.finite);assert(x.stemAlignment>.999,'head across-axis aligned with the animated stalk: '+x.stemAlignment);
+   assert(x.jawAxis<.001&&x.forwardAxis<.001,'sideways bite, jaw closing direction and view both perpendicular to stalk');
+   // Use actual skin points (antenna and top forehead), not just the rig axis.
+   const skull=[];for(let i=0;i<rest.length;i+=3)if(rest[i+1]>.92&&i%117===0)skull.push(i);
+   const dist=(v,a,b)=>Math.hypot(v[a]-v[b],v[a+1]-v[b+1],v[a+2]-v[b+2]);
+   for(let j=1;j<skull.length;j++)assert(Math.abs(dist(rest,skull[0],skull[j])-dist(x.pose,skull[0],skull[j]))<.002,'rigid skull skin');
   }
  }
 });
@@ -118,4 +131,19 @@ test('victory visemes reshape the original lip geometry, and the original eyelid
  for(const a of [neutral,oo,ee,open,blink])assert(a.every(Number.isFinite));
  let moved=0;for(let i=0;i<open.length;i+=3)if(Math.hypot(open[i]-blink[i],open[i+1]-blink[i+1],open[i+2]-blink[i+2])>.008)moved++;
  assert(moved>20,'authored eyelid skin must actually move');
+});
+
+test('self-pointing thumb bends the elbow while the wrist retains its pointing orientation relative to the forearm',()=>{
+ const a=api.tauntPose(0),b=api.tauntPose(1),m=api.tauntPose(.5);
+ const first=a.joint,last=b.joint;
+ assert(first.elbow.distanceTo(last.elbow)<1e-6,'elbow pivot must stay fixed');
+ assert(first.shoulder.distanceTo(last.shoulder)<1e-6,'upper arm unchanged');
+ assert(Math.abs(first.wrist.distanceTo(first.elbow)-last.wrist.distanceTo(last.elbow))<1e-6,'forearm length preserved');
+ assert(first.wrist.distanceTo(last.wrist)>.035,'wrist moves by elbow flex');
+ assert(last.wrist.x*.5514424-last.wrist.z*.8299025<first.wrist.x*.5514424-first.wrist.z*.8299025,'wrist moves inward toward torso');
+ const angle=first.forearm.angleTo(last.forearm);assert(angle>.25);
+ const hinge=new api.THREE.Quaternion().setFromUnitVectors(first.forearm,last.forearm);
+ assert(first.palmAxis.clone().applyQuaternion(hinge).angleTo(last.palmAxis)<1e-5,'no independent wrist rotation');
+ assert(Math.abs(first.palmAxis.dot(first.forearm)-last.palmAxis.dot(last.forearm))<1e-6);
+ for(const p of [a,b,m])assert(p.hand.every(Number.isFinite)&&p.body.every(Number.isFinite));
 });

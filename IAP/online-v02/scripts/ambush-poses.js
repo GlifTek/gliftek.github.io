@@ -204,8 +204,18 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
   jawTrapezoid[o+1]-=.095*w;jawTrapezoid[o+2]-=.175*w;
  }
 
+ // A big sideways turn needs the skull to remain rigid. The lower neck
+ // has its own soft transition; arms, torso and the antenna are not pulled
+ // by separate face weights.
+ const headTurnMask=new Float32Array(n);
+ for(let i=0;i<n;i++){
+  const m=mat[i],o=i*3,y=rest[o+1],z=rest[o+2];
+  if(m>=1&&m<=8){headTurnMask[i]=1;continue;}
+  if(m!==0)continue;
+  headTurnMask[i]=ease((y-.665)/.061)*(1-ease((z-.345)/.056));
+ }
  const transforms=Array.from({length:14},()=>new THREE.Matrix4());
- const torsoPivot=V(-.025,.36,.13),headPivot=V(-.007,.82,.155),mouth=V(.001,.794,.302);
+ const torsoPivot=V(-.025,.36,.13),headPivot=V(-.007,.82,.155),biteNeckPivot=V(-.007,.752,.145),mouth=V(.001,.794,.302);
  const unit=V(1,1,1);
  function pivotMatrix(p,q,shift=V()){
   return new THREE.Matrix4().compose(p.clone().add(shift).sub(p.clone().applyQuaternion(q)),q,unit);
@@ -226,7 +236,73 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
   if(c.arm)transforms[c.id+2].copy(transforms[c.id+1]);
   else{const q=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),footPitch);transforms[c.id+2].compose(dd.clone().sub(d.clone().applyQuaternion(q)),q,unit)}
  }
+ // Keep the wrist's local orientation fixed throughout the point-to-thumb
+ // move. The original pointing pose is kept, then the same forearm and
+ // palm are flexed rigidly about the elbow without pronating the wrist.
+ const foreRest=chains[0].j[2].clone().sub(chains[0].j[1]).normalize();
+ const pointHeader=[.02919714,.66858673,.46841869,-.03962874,.7418103,.53257155,-.07420822,.77276164,.57163632];
+ const thumbHeader=[.02919714,.66858673,.46841869,-.02204786,.74290866,.48897788,-.05283273,.77268356,.48635352];
+ let tauntArm=null,lastBodyOut=null,wristSeamCache=null;
+ const wristEdges=new Map(),wristRing=[];
+ for(const group of geo.geometry.groups)if(group.materialIndex===10)for(let j=group.start;j<group.start+group.count;j+=3){
+  const tri=[geo.map[indices[j]],geo.map[indices[j+1]],geo.map[indices[j+2]]];
+  for(let k=0;k<3;k++){const a=tri[k],b=tri[(k+1)%3],key=Math.min(a,b)*n+Math.max(a,b),edge=wristEdges.get(key);if(edge)edge[2]++;else wristEdges.set(key,[a,b,1]);}
+ }
+ const ringIds=new Set();for(const [a,b,count] of wristEdges.values())if(count===1){ringIds.add(a);ringIds.add(b);}
+ for(const i of ringIds)wristRing.push(i);
+ function wristSeam(asset){
+  if(wristSeamCache)return wristSeamCache;
+  const rows=[];
+  for(let j=9;j<asset.length;j+=4){
+   const p=V(asset[j],asset[j+1],asset[j+2]);let id=-1,d=Infinity;
+   if(asset[j+3]<.96)for(const q of wristRing){const dx=p.x-rest[q*3],dy=p.y-rest[q*3+1],dz=p.z-rest[q*3+2],ds=dx*dx+dy*dy+dz*dz;if(ds<d){d=ds;id=q;}}
+   rows.push({id,weight:id<0?0:(1-ease((Math.sqrt(d)-.006)/.042))*(1-asset[j+3])});
+  }
+  return wristSeamCache=rows;
+ }
+ function pointingRotation(M,asset,aim){
+  const read=i=>V(asset[i],asset[i+1],asset[i+2]).applyMatrix4(M);
+  const origin=read(0),knuckle=read(3),tip=read(6),axis=tip.clone().sub(knuckle).normalize();
+  const q=new THREE.Quaternion(),next=V();
+  for(let j=0;j<5;j++){
+   next.copy(knuckle).sub(origin).applyQuaternion(q).add(origin);
+   q.setFromUnitVectors(axis,aim.clone().sub(next).normalize());
+  }
+  return {q,origin};
+ }
+ function tauntArmPose(c,point,thumb,aim){
+  const [a,b,d]=c.j,M=transforms[c.id+1].clone();
+  const elbow=b.clone().applyMatrix4(M),wrist=d.clone().applyMatrix4(M);
+  const fore=wrist.clone().sub(elbow).normalize(),chest=V(.025,.655,.280).applyMatrix4(transforms[0]);
+  const {q,origin}=pointingRotation(M,pointHeader,aim);
+  const pointTransform=p=>p.applyMatrix4(M).sub(origin).applyQuaternion(q).add(origin);
+  const thumbBase=pointTransform(V(...thumbHeader.slice(3,6)));
+  const thumbTip=pointTransform(V(...thumbHeader.slice(6,9)));
+  let best=null;const candidates=[];
+  // Fit an inward elbow flex whose unchanged palm/thumb naturally points
+  // toward his chest; no wrist reorientation is permitted in this solution.
+  for(const x of [-.13,-.10,-.075,-.05])for(const y of [.015,.035,.055,.075])for(const z of [-.035,.01,.05,.095,.14]){
+   const desired=V(x,y,z).transformDirection(transforms[0]);
+   const hinge=new THREE.Quaternion().setFromUnitVectors(fore,desired);
+   const rotate=v=>v.clone().sub(elbow).applyQuaternion(hinge).add(elbow);
+   const w=rotate(wrist),base=rotate(thumbBase),tip=rotate(thumbTip),dir=tip.clone().sub(base).normalize();
+   const alignment=dir.dot(chest.clone().sub(base).normalize());
+   // Keep the wrist itself outside the belly (the thumb may touch chest).
+   const localW=w.clone().applyMatrix4(transforms[0].clone().invert());
+   const score=alignment*2.5-tip.distanceTo(chest)*2.4-Math.max(0,.337-localW.z)*15-Math.max(0,localW.y-.70)*12-Math.max(0,.53-localW.y)*8-Math.max(0,.125-localW.x)*15;
+   candidates.push({desired,score});
+   if(!best||score>best.score)best={score,desired};
+  }
+  const direction=V();for(const c of candidates)direction.addScaledVector(c.desired,Math.exp((c.score-best.score)*18));
+  const hinge=new THREE.Quaternion().setFromUnitVectors(fore,direction.normalize());
+  const bend=new THREE.Quaternion().identity().slerp(hinge,thumb*point);
+  const rot=pivotMatrix(elbow,bend);
+  transforms[c.id+1].copy(rot).multiply(M);
+  transforms[c.id+2].copy(transforms[c.id+1]);
+  tauntArm={M,elbow,bend,q,origin,fore};
+ }
  function render(out, aState, motion={}, time=0){
+  tauntArm=null;lastBodyOut=out;
   const stage=aState.stage,t=aState.stageTick/60;
   const climb=stage==='climb',anticipate=stage==='anticipate',bite=stage==='bite',run=stage==='run',counter=stage==='counter',leaving=stage==='release'||counter,ko=stage==='ko',win=stage==='victory';
   const progress=climb?cap(aState.stageTick/(aState.climbTicks||102)):anticipate||bite?1:leaving?1-cap(aState.stageTick/(counter?56:40)):0;
@@ -298,7 +374,6 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
       if(c.front){
        const aim=motion.aim||V(0,.96,1.4),shoulder=inTorso(c.j[0].clone()),direction=aim.clone().sub(shoulder).normalize();
        const target=shoulder.clone().addScaledVector(direction,.30);target.x+=.035;target.y+=.025+.012*(taunt?.accent||0);
-       target.lerp(inTorso(V(.29,.66,.42)),thumb);
        goal.lerp(target,point);pole.lerp(inTorso(V(.32,.45,.22)),point);
       }else{goal.lerp(inTorso(V(-.22,.49,.095)),point);pole.lerp(inTorso(V(-.39,.48,.03)),point);}
      }
@@ -308,6 +383,7 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
     }
    }
    chainPose(c,goal,pole,fp);
+   if(win&&c.front&&c.arm&&point>0)tauntArmPose(c,point,thumb,motion.aim||V(0,.96,1.4));
   }
   // Keep the climb's upward look, then roll the complete head sideways
   // around its neck pivot so the jaws close across (not down) the stalk.
@@ -318,14 +394,17 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
   if(turn){
    // X runs along the actual animated stem; Y is the sideways bite
    // direction. The head's forward vector stays perpendicular to the stem.
-   const stem=(motion.stemAxis?.clone().normalize()||V(0,Math.cos(.74),Math.sin(.74))).negate();
+   const stem=motion.stemAxis?.clone().normalize()||V(0,Math.cos(.74),Math.sin(.74));
    const approach=V(.44,0,1).normalize();
    const toward=approach.clone().addScaledVector(stem,-approach.dot(stem)).normalize();
-   const across=toward.clone().cross(stem).normalize();
-   const rolled=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(stem,across,toward));
+   const side=stem.clone().cross(toward).normalize();
+   // First look squarely at the stalk with an upright stem-relative frame,
+   // THEN roll the entire skull exactly -90 degrees about its forward axis.
+   const upright=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side,stem,toward));
+   const rolled=upright.multiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),-Math.PI/2));
    headQ.slerp(torsoQ.clone().invert().multiply(rolled),turn);
   }
-  transforms[1].copy(transforms[0]).multiply(pivotMatrix(headPivot,headQ));
+  transforms[1].copy(transforms[0]).multiply(pivotMatrix(headPivot.clone().lerp(biteNeckPivot,turn),headQ));
   // Leave a small tooth-sized clearance on contact with the solid stalk.
   // The original lips, gums, teeth and tongue all follow the same jaw morph.
   const jawOpen=anticipate||bite||leaving?(motion.jaw||0)+(1-(motion.jaw||0))*.13*turn:climb?.16*ease((progress-.82)/.18):ko?.88*arch:win?.40*victory*(.4+.6*pump)*(1-show)+(taunt?.jaw||0):0;
@@ -363,8 +442,8 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
     const w=weights[i*skinStride+j];if(!w)continue;const m=E[bones[i*skinStride+j]];
     X+=w*(m[0]*x+m[4]*y+m[8]*z+m[12]);Y+=w*(m[1]*x+m[5]*y+m[9]*z+m[13]);Z+=w*(m[2]*x+m[6]*y+m[10]*z+m[14]);
    }
-   if((trapezoid||turn||speech||blink)&&(faceSeal[i]||blinkMask[i])){
-    const h=E[1],rigid=Math.max(Math.max(trapezoid,turn)*faceSeal[i],blink*blinkMask[i]);
+   if((trapezoid||turn||speech||blink)&&(faceSeal[i]||blinkMask[i]||headTurnMask[i])){
+    const h=E[1],rigid=Math.max(Math.max(trapezoid,turn)*faceSeal[i],blink*blinkMask[i],turn*headTurnMask[i]);
     X=mix(X,h[0]*x+h[4]*y+h[8]*z+h[12],rigid);
     Y=mix(Y,h[1]*x+h[5]*y+h[9]*z+h[13],rigid);
     Z=mix(Z,h[2]*x+h[6]*y+h[10]*z+h[14],rigid);
@@ -410,17 +489,36 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
   }
   return {tip:model(tip.sub(origin).applyQuaternion(q).add(origin)),knuckle:model(knuckle.sub(origin).applyQuaternion(q).add(origin))};
  }
- // Curl the index into a fist while extending the thumb and pulling back.
- // Both poses use the same original vertices and feathered wrist seam.
- let thumbScratch=null,pointScratch=null;
+ // Both original hand geometries use the identical pointing-frame
+ // transformation followed by the forearm hinge. Only the digits morph.
  function renderTauntHand(out,pointAsset,thumbAsset,lens,thumb){
-  const chest=V(.035,.71,.30).applyMatrix4(transforms[0]);
-  if(thumb<=0||!thumbAsset)return renderPointHand(out,pointAsset,lens);
-  if(thumb>=1)return renderPointHand(out,thumbAsset,chest,1,pointAsset);
-  pointScratch??=new Float32Array(out.length);thumbScratch??=new Float32Array(out.length);
-  renderPointHand(pointScratch,pointAsset,lens);renderPointHand(thumbScratch,thumbAsset,chest,1,pointAsset);
-  for(let i=0;i<out.length;i++)out[i]=mix(pointScratch[i],thumbScratch[i],thumb);
+  const k=thumbAsset?cap(thumb):0;
+  if(!tauntArm)return renderPointHand(out,pointAsset,lens);
+  const {M,elbow,bend}=tauntArm,{q,origin}=pointingRotation(M,pointAsset,lens);
+  const p=V(),v=V(),fix=V(),rows=wristSeam(pointAsset);
+  for(let i=0,j=9;i<out.length;i+=3,j+=4){
+   p.set(pointAsset[j],pointAsset[j+1],pointAsset[j+2]);
+   if(k)p.lerp(v.set(thumbAsset[j],thumbAsset[j+1],thumbAsset[j+2]),k);
+   p.applyMatrix4(M);
+   v.copy(p).sub(origin).applyQuaternion(q).add(origin);
+   p.lerp(v,pointAsset[j+3]).sub(elbow).applyQuaternion(bend).add(elbow);
+   // The separately articulated palm inherits the real, already-deformed
+   // forearm ring so the elbow flex cannot pull the wrist seam apart.
+   const seam=rows[i/3];if(lastBodyOut&&seam.weight){
+    fix.copy(canonical(get(lastBodyOut,seam.id))).sub(get(rest,seam.id).applyMatrix4(transforms[4]));
+    p.addScaledVector(fix,seam.weight);
+   }
+   model(p).toArray(out,i);
+  }
  }
+ const tauntJointFrame=()=>{
+  const c=chains[0],a=c.j[0].clone().applyMatrix4(transforms[2]),b=c.j[1].clone().applyMatrix4(transforms[2]),d=c.j[2].clone().applyMatrix4(transforms[3]);
+  const q=new THREE.Quaternion().setFromRotationMatrix(transforms[4]);
+  const palm=tauntArm?V(pointHeader[6]-pointHeader[3],pointHeader[7]-pointHeader[4],pointHeader[8]-pointHeader[5]).transformDirection(tauntArm.M).applyQuaternion(tauntArm.q).applyQuaternion(tauntArm.bend):foreRest.clone().applyQuaternion(q);
+  return {shoulder:model(a),elbow:model(b),wrist:model(d),forearm:model(foreRest.clone().applyQuaternion(q)),palmAxis:model(palm)};
+ };
+ const headForward=()=>model(V(0,0,1).transformDirection(transforms[1]));
+ const headUp=()=>model(V(0,1,0).transformDirection(transforms[1]));
  const headAcross=()=>model(V(1,0,0).transformDirection(transforms[1]));
- return {render,canonical,model,climbAnchor,jointTips,expressionLipPoints,headAcross,renderPointHand,renderTauntHand};
+ return {render,canonical,model,climbAnchor,jointTips,expressionLipPoints,headAcross,headForward,headUp,tauntJointFrame,renderPointHand,renderTauntHand};
 }
