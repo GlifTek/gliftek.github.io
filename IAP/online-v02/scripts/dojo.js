@@ -8,9 +8,9 @@ const label={idle:'Combat Ready',kick:'Whiplash',flip:'Razor Cyclone',uppercut:'
 const descriptions={idle:'Breathing loop',kick:'Roundhouse kick',flip:'Chainsaw aerial flip',uppercut:'Superpower uppercut · energy crescent',beam:'Electric antenna sweep'};
 let toastTimer;
 function toast(msg){const e=$('toast');e.textContent=msg;e.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.hidden=true,2200)}
-function fail(error){console.error(error);$('loading').hidden=true;$('error').hidden=false;$('error-text').textContent=error?.message||String(error)}
+function fail(error){console.error(error);$('loading').hidden=true;$('entry-screen').hidden=true;$('error').hidden=false;$('error-text').textContent=error?.message||String(error)}
 window.addEventListener('unhandledrejection',e=>{if(!ready)fail(e.reason)});
-let ready=false,paused=false,renderer,scene,camera,controls,meta,body,hand,geom,handGeom,clipData={},bladeData,bladeGroup,bladeObjects=[],baseDistance=3.2;
+let ready=false,entered=false,paused=false,renderer,scene,camera,controls,meta,body,hand,geom,handGeom,clipData={},bladeData,bladeGroup,bladeObjects=[],baseDistance=3.2;
 let ambushRig=null,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,battleVoice=null;
 let koShot=null,victoryConfetti=null;
 const clock=new THREE.Clock();const worldRoot=new THREE.Group();const offset=new THREE.Vector3();
@@ -417,7 +417,7 @@ async function setupAudio(){
  }catch(e){console.warn(e);audioLoading=false}
 }
 function startMusic(){if(!musicBuffer||!audioCtx||musicSource)return;musicSource=audioCtx.createBufferSource();musicSource.buffer=musicBuffer;musicSource.loop=true;musicSource.connect(musicGain);musicSource.start();musicGain.gain.setTargetAtTime(musicOn?.27:0,audioCtx.currentTime,.08)}
-function audioUnlock(){if(!audioCtx)setupAudio();else if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{})}
+function audioUnlock(){if(!entered)return;if(!audioCtx)setupAudio();else if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{})}
 document.addEventListener('pointerdown',audioUnlock,{passive:true});document.addEventListener('keydown',audioUnlock);
 $('music').onclick=()=>{musicOn=!musicOn;$('music').setAttribute('aria-pressed',String(musicOn));if(musicGain)musicGain.gain.setTargetAtTime(musicOn?.27:0,audioCtx.currentTime,.08);if(musicOn)audioUnlock();toast(musicOn?'Music on':'Music off')};
 $('mute').onclick=()=>{soundOn=!soundOn;$('mute').setAttribute('aria-pressed',String(soundOn));if(fxGain)fxGain.gain.setTargetAtTime(soundOn?.86:0,audioCtx.currentTime,.06);toast(soundOn?'Action sounds on':'Action sounds off')};
@@ -441,7 +441,7 @@ function trigger(name){
  poseStart.set(poseNow);if(name==='beam'){const v=camera.position.clone().sub(controls.target);arcCameraAngle=arcCameraManual?null:Math.atan2(v.x,v.z)}action={name,clip,time:0,started:performance.now(),correction,dest:offset.clone().add(tr).add(correction)};setState(name);playFX(name);
 }
 actions.forEach(b=>b.addEventListener('click',()=>trigger(b.dataset.action)));
-window.addEventListener('keydown',e=>{if(duelControl==='versus'||!$('net-lobby').hidden||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!ready)return;const n=Number(e.key);if(duelControl==='select'&&n>=1&&n<=2){e.preventDefault();chooseFighter(n===1?'iap':'graft')}else if(duelControl==='graft'&&n>=1&&n<=7){e.preventDefault();triggerGraft(graftNames[n-1])}else if(duelControl==='iap'&&n>=1&&n<=4){e.preventDefault();trigger(['beam','kick','flip','uppercut'][n-1])}else if(e.key.toLowerCase()==='r'){if(duelControl==='graft')graftResetCamera();else if(duelControl==='iap')resetCamera()}else if(e.key==='Escape'&&duelControl!=='select')showSelection()});
+window.addEventListener('keydown',e=>{if(duelControl==='versus'||!$('net-lobby').hidden||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!ready||!entered)return;const n=Number(e.key);if(duelControl==='select'&&n>=1&&n<=2){e.preventDefault();chooseFighter(n===1?'iap':'graft')}else if(duelControl==='graft'&&n>=1&&n<=7){e.preventDefault();triggerGraft(graftNames[n-1])}else if(duelControl==='iap'&&n>=1&&n<=4){e.preventDefault();trigger(['beam','kick','flip','uppercut'][n-1])}else if(e.key.toLowerCase()==='r'){if(duelControl==='graft')graftResetCamera();else if(duelControl==='iap')resetCamera()}else if(e.key==='Escape'&&duelControl!=='select')showSelection()});
 function updateBlades(t){if(!action||action.name!=='flip'||!bladeData){bladeGroup.visible=false;return}const f=t*bladeData.fps-bladeData.startFrame;if(f<0||f>bladeData.frames.length-1){bladeGroup.visible=false;return}bladeGroup.visible=true;const i=Math.floor(f),j=Math.min(i+1,bladeData.frames.length-1),u=f-i,a=bladeData.frames[i],b=bladeData.frames[j];for(let k=0;k<bladeObjects.length;k++){const v=a[k],w=b[k],o=bladeObjects[k];o.position.set(v[0]+(w[0]-v[0])*u,v[1]+(w[1]-v[1])*u,v[2]+(w[2]-v[2])*u);o.quaternion.set(...v.slice(3,7)).slerp(new THREE.Quaternion(...w.slice(3,7)),u);o.scale.set(v[7]+(w[7]-v[7])*u,v[8]+(w[8]-v[8])*u,v[9]+(w[9]-v[9])*u);o.position.addScaledVector(action.correction,smooth(t/action.clip.duration));}}
 function updateAction(dt){
  let handOpen=false;
@@ -542,7 +542,7 @@ async function boot(){
  poseNow=new Float32Array(meta.geometry.samples*3);poseTmp=new Float32Array(poseNow.length);poseStart=new Float32Array(poseNow.length);firstIdle=new Float32Array(poseNow.length);handPose=new Float32Array(meta.leftGeometry.samples*3);sample(clipData.idle,0,firstIdle);poseNow.set(firstIdle);setGeo(geom,poseNow);
  sample(clipData.beam,1.5,poseTmp);ambushRig=createIAPAmbushRig(THREE,firstIdle,poseTmp,geom,GD);
  await loadGraft();progress('Loading David’s GRAFT…');
- ready=true;window.__IAP_TEST__={get state(){return action?.name||'idle'},get queue(){return queued},get position(){return offset.toArray()},get duration(){return action?.clip.duration??3},get ready(){return ready},get actionTime(){return action?.time||0},get beamVisible(){return !!arcRoot?.visible},get beamStrength(){return arcStrength},get beamDirection(){return arcDirection.toArray()},get audioLoaded(){return Object.keys(fxBuffers)},get whooshVisible(){return !!whooshRoot?.visible},get whooshOpacity(){return whooshOpacity},get whooshReveal(){return whooshReveal},get whooshTip(){return whooshTip.toArray()},trigger};window.__DOJO_TEST__={get fighter(){return duelControl},get mode(){return duelMode||pickerMode},get controlledFighter(){return duelMode?duelOwn:null},get match(){return duelView?JSON.parse(JSON.stringify(duelView)):null},get graftAction(){return graftAction?.name||'idle'},get graftDuration(){return graftAction?graftDefs[graftAction.name].duration:3},get graftTime(){return graftAction?.time||0},get iapVisible(){return worldRoot.visible},get graftVisible(){return graftRoot.visible},get graftMeshes(){return graftMeshes.map(m=>m.geometry.attributes.position.count)},select:chooseFighter,preview:selectFighter,graft:triggerGraft,showSelection};showSelection();$('load-fill').style.width='100%';$('load-text').textContent='Ready';setTimeout(()=>{$('loading').classList.add('done');setTimeout(()=>$('loading').hidden=true,450)},180);
+ ready=true;window.__IAP_TEST__={get state(){return action?.name||'idle'},get queue(){return queued},get position(){return offset.toArray()},get duration(){return action?.clip.duration??3},get ready(){return ready},get actionTime(){return action?.time||0},get beamVisible(){return !!arcRoot?.visible},get beamStrength(){return arcStrength},get beamDirection(){return arcDirection.toArray()},get audioLoaded(){return Object.keys(fxBuffers)},get whooshVisible(){return !!whooshRoot?.visible},get whooshOpacity(){return whooshOpacity},get whooshReveal(){return whooshReveal},get whooshTip(){return whooshTip.toArray()},trigger};window.__DOJO_TEST__={get fighter(){return duelControl},get mode(){return duelMode||pickerMode},get controlledFighter(){return duelMode?duelOwn:null},get match(){return duelView?JSON.parse(JSON.stringify(duelView)):null},get graftAction(){return graftAction?.name||'idle'},get graftDuration(){return graftAction?graftDefs[graftAction.name].duration:3},get graftTime(){return graftAction?.time||0},get iapVisible(){return worldRoot.visible},get graftVisible(){return graftRoot.visible},get graftMeshes(){return graftMeshes.map(m=>m.geometry.attributes.position.count)},select:chooseFighter,preview:selectFighter,graft:triggerGraft,showSelection};presentDojoEntrance();
 }
 // GRAFT — The Orchard Keeper (character design and original model by David).
 // Original vertex-coloured blockout, optimized without changing proportions.
@@ -971,8 +971,32 @@ function stopFighters(){
  graftAction=null;graftQueue=null;graftRecoil=0;gFxTime=0;
  if(gFx)gFx.visible=false;if(rootFX)rootFX.visible=false;if(bloomFX)bloomFX.visible=false;
 }
+// Entry is a one-time, intentional activation after the assets have finished loading.
+// It also supplies the user gesture browsers require for game music and sound.
+function presentDojoEntrance(){
+ if(!ready||entered)return;
+ worldRoot.visible=graftRoot.visible=contactShadow.visible=false;
+ controls.target.set(0,1.25,0);camera.position.set(0,2.4,5.4);controls.update();
+ $('entry-screen').hidden=false;
+ $('load-fill').style.width='100%';$('load-text').textContent='Ready';
+ setTimeout(()=>{
+  $('loading').classList.add('done');
+  setTimeout(()=>{
+   $('loading').hidden=true;
+   if(!entered){$('enter-dojo').disabled=false;$('enter-dojo').focus({preventScroll:true})}
+  },450);
+ },180);
+}
+function enterDojo(){
+ if(!ready||entered||$('entry-screen').hidden||!$('loading').hidden)return;
+ entered=true;document.body.dataset.entered='true';$('entry-screen').hidden=true;
+ audioUnlock();showSelection();
+ $('choose-iap').focus({preventScroll:true});
+}
+$('enter-dojo').addEventListener('click',enterDojo);
+
 function showSelection(){
- if(!ready)return;if(duelControl==='versus'||netSocket||!$('net-lobby').hidden)leaveVersus();stopFighters();duelControl='select';document.body.dataset.fighter='select';
+ if(!ready||!entered)return;if(duelControl==='versus'||netSocket||!$('net-lobby').hidden)leaveVersus();stopFighters();duelControl='select';document.body.dataset.fighter='select';
  worldRoot.visible=false;graftRoot.visible=false;contactShadow.visible=false;
  $('chooser').hidden=false;$('change-fighter').hidden=true;document.querySelector('.state-box').hidden=true;document.querySelector('.lower-ui').hidden=true;
  $('brand-mark').textContent='DOJO';$('brand-sub').textContent='Choose a fighter';setPickerMode('practice');
@@ -980,7 +1004,7 @@ function showSelection(){
  controls.target.set(0,1.25,0);camera.position.set(0,2.4,5.4);controls.update();
 }
 function selectFighter(w){
- if(!ready||!['iap','graft'].includes(w))return;audioUnlock();stopFighters();duelControl=w;document.body.dataset.fighter=w;
+ if(!ready||!entered||!['iap','graft'].includes(w))return;audioUnlock();stopFighters();duelControl=w;document.body.dataset.fighter=w;
  worldRoot.visible=w==='iap';graftRoot.visible=w==='graft';contactShadow.visible=w==='iap';
  graftRoot.position.set(0,.0004,0);graftRoot.rotation.y=Math.atan2(GD.x,GD.z);graftIdle=0;gPose(0);
  $('chooser').hidden=true;$('change-fighter').hidden=false;document.querySelector('.state-box').hidden=false;document.querySelector('.lower-ui').hidden=false;
@@ -995,7 +1019,7 @@ function setPickerMode(mode){
  $('selection-hint').textContent=mode==='practice'?'Choose your fighter. The other fighter stays in place and takes damage.':'Choose a fighter to preview their moves on their own.';
 }
 function chooseFighter(id){
- if(!ready||!['iap','graft'].includes(id))return;
+ if(!ready||!entered||!['iap','graft'].includes(id))return;
  if(pickerMode==='preview')selectFighter(id);else startVersus('practice',id);
 }
 $('mode-practice').addEventListener('click',()=>setPickerMode('practice'));
@@ -1120,6 +1144,7 @@ function vResetPresentation(s){
  $('match-result').hidden=true;$('match-phase').hidden=false;$('rematch').disabled=false;
 }
 function startVersus(mode,own='iap',s=null){
+ if(!ready||!entered)return;
  audioUnlock();duelMode=mode;duelOwn=own;duel=mode==='online'?null:createDuelEngine(mode==='practice'?{practiceFighter:own}:undefined);duelSnapshots=[];duelRTT=null;duelLastInput=duelLastPing=0;
  vResetPresentation(s||duel.state);if(mode==='online'){duelSnapshots.push(s);duelRecvAt=performance.now()}
  duelControl='versus';document.body.dataset.fighter='versus';
@@ -1504,6 +1529,7 @@ function netConnect(epoch){
  };
 }
 function netPresent(){
+ if(!ready||!entered)return;
  closeNetwork();clearHeld();audioUnlock();
  $('chooser').hidden=true;$('net-lobby').hidden=false;$('net-retry').hidden=true;
  netAttempts=0;netConnectStart=performance.now();

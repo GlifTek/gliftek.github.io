@@ -5,12 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#141915">
 <title>Combat Dojo — IAP &amp; GRAFT</title>
-<link rel="stylesheet" href="online-v02/styles/dojo.css?v=arcade-win1">
+<link rel="canonical" href="https://gliftek.com/IAP/">
+<link rel="stylesheet" href="online-v02/styles/dojo.css?v=enter-dojo1">
 </head>
-<body data-fighter="select">
+<body data-fighter="select" data-entered="false">
 <main id="arena" aria-label="Character training dojo">
   <canvas id="view" aria-label="Interactive three-dimensional Japanese dojo. Drag to orbit the character, scroll or pinch to zoom."></canvas>
   <div id="loading" role="status"><div class="load-inner"><div class="mark">IAP<span>·</span></div><div class="load-title">Preparing the dojo</div><div class="load-track"><div id="load-fill"></div></div><div id="load-text">Starting the game…</div></div></div>
+  <section id="entry-screen" aria-labelledby="entry-title" hidden>
+    <div class="entry-inner">
+      <h2 id="entry-title">Combat Dojo</h2>
+      <button id="enter-dojo" type="button" disabled>Enter Dojo</button>
+    </div>
+  </section>
   <header class="topbar">
     <div class="brand"><span class="brand-mark" id="brand-mark">DOJO</span><div><h1>Combat Dojo</h1><span class="brand-sub" id="brand-sub">Choose a fighter</span></div></div>
     <div class="tools">
@@ -67,7 +74,7 @@
 <script defer src="online-v02/scripts/combat.js?v=arcade-win1"></script>
 <script defer src="online-v02/scripts/ambush-poses.js?v=arcade-win1"></script>
 <script defer src="online-v02/scripts/ko-presentation.js?v=arcade-win1"></script>
-<script defer src="online-v02/scripts/dojo.js?v=arcade-win1"></script>
+<script defer src="online-v02/scripts/dojo.js?v=enter-dojo1"></script>
 </body>
 </html>
 
