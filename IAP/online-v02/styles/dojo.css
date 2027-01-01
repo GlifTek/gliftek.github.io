@@ -169,3 +169,13 @@ body[data-fighter="graft"] .brand-mark{font-size:19px;letter-spacing:-.07em;padd
 .vreset:hover{background:#485d37}
 @media(orientation:portrait){#mode-switch button{font-size:11px;min-height:40px}.vreset{min-height:28px}}
 @media(orientation:landscape) and (max-height:520px){.vreset{padding:2px 7px}}
+
+/* Scion Ambush is a sustained power, with a practice-only opponent counter. */
+.vtitle-tools{display:flex;align-items:center;gap:6px}
+.vcounter:not(:disabled){color:#ffe0aa;border-color:#e3ae66;background:#79482b}
+.vcounter:disabled{opacity:.33;cursor:default}
+.vmove.vambush{grid-column:span 2;color:#ffe1a6;border-color:#dab36a;background:linear-gradient(135deg,#5b4422,#2f281b)}
+.vambush small{font-weight:800;white-space:nowrap;color:#fff0bc}
+.vambush.vheld{background:#cca25f!important;color:#231609!important}
+@media(orientation:portrait){.vmove.vambush{grid-column:span 2}.vtitle-tools{gap:4px}.vcounter{font-size:9px;padding:4px 6px}}
+

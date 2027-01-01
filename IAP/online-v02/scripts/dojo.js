@@ -11,6 +11,7 @@ function toast(msg){const e=$('toast');e.textContent=msg;e.hidden=false;clearTim
 function fail(error){console.error(error);$('loading').hidden=true;$('error').hidden=false;$('error-text').textContent=error?.message||String(error)}
 window.addEventListener('unhandledrejection',e=>{if(!ready)fail(e.reason)});
 let ready=false,paused=false,renderer,scene,camera,controls,meta,body,hand,geom,handGeom,clipData={},bladeData,bladeGroup,bladeObjects=[],baseDistance=3.2;
+let ambushRig=null,ambushGraft=null;
 const clock=new THREE.Clock();const worldRoot=new THREE.Group();const offset=new THREE.Vector3();
 const current=new THREE.Vector3(),temp=new THREE.Vector3(),camDelta=new THREE.Vector3(),targetDesired=new THREE.Vector3(),targetNow=new THREE.Vector3();
 let action=null,queued=null,idleTime=0,poseNow,poseTmp,poseStart,handPose,firstIdle;let fxSound=null;let loadDone=0;
@@ -530,6 +531,7 @@ async function boot(){
  clipData.beam={...core,q:all,frames:bc.frames,duration:bc.duration,config:bc};progress('Loading Arc Torrent…');
  arcData=await json('assets/arc-motion.json');if(arcData.length!==bc.frames)throw Error('Arc Torrent emitter data mismatch');progress('Loading electric discharge…');
  poseNow=new Float32Array(meta.geometry.samples*3);poseTmp=new Float32Array(poseNow.length);poseStart=new Float32Array(poseNow.length);firstIdle=new Float32Array(poseNow.length);handPose=new Float32Array(meta.leftGeometry.samples*3);sample(clipData.idle,0,firstIdle);poseNow.set(firstIdle);setGeo(geom,poseNow);
+ sample(clipData.beam,1.5,poseTmp);ambushRig=createIAPAmbushRig(THREE,firstIdle,poseTmp,geom,GD);
  await loadGraft();progress('Loading David’s GRAFT…');
  ready=true;window.__IAP_TEST__={get state(){return action?.name||'idle'},get queue(){return queued},get position(){return offset.toArray()},get duration(){return action?.clip.duration??3},get ready(){return ready},get actionTime(){return action?.time||0},get beamVisible(){return !!arcRoot?.visible},get beamStrength(){return arcStrength},get beamDirection(){return arcDirection.toArray()},get audioLoaded(){return Object.keys(fxBuffers)},get whooshVisible(){return !!whooshRoot?.visible},get whooshOpacity(){return whooshOpacity},get whooshReveal(){return whooshReveal},get whooshTip(){return whooshTip.toArray()},trigger};window.__DOJO_TEST__={get fighter(){return duelControl},get mode(){return duelMode||pickerMode},get controlledFighter(){return duelMode?duelOwn:null},get match(){return duelView?JSON.parse(JSON.stringify(duelView)):null},get graftAction(){return graftAction?.name||'idle'},get graftDuration(){return graftAction?graftDefs[graftAction.name].duration:3},get graftTime(){return graftAction?.time||0},get iapVisible(){return worldRoot.visible},get graftVisible(){return graftRoot.visible},get graftMeshes(){return graftMeshes.map(m=>m.geometry.attributes.position.count)},select:chooseFighter,preview:selectFighter,graft:triggerGraft,showSelection};showSelection();$('load-fill').style.width='100%';$('load-text').textContent='Ready';setTimeout(()=>{$('loading').classList.add('done');setTimeout(()=>$('loading').hidden=true,450)},180);
 }
@@ -557,6 +559,7 @@ const gbuttons=[...document.querySelectorAll('[data-graft]')];
 function gSmooth(a,b,t){return smooth((t-a)/(b-a))}
 function envelope(t,a,b,c,d){return gSmooth(a,b,t)*(1-gSmooth(c,d,t))}
 function glerp(a,b,t){return a+(b-a)*t}
+function easeAmbush(v){return smooth(clamp(v,0,1))}
 function createGraftRig(){
  const all=[],rest=[],by={};
  function bone(name,p,parent){
@@ -799,6 +802,21 @@ function gPose(dt){
   crouch=(crouch===guardCrouch?crouch:crouch+guardCrouch*guardMix);
   if(lean!==guardLean)lean+=guardLean*guardMix;if(twist!==guardTwist)twist+=guardTwist*guardMix;if(headPitch!==guardHeadPitch)headPitch+=guardHeadPitch*guardMix;
  }
+ // Scion grab: rootstock strains, the stalk shakes, and a Guard counter
+ // throws IAP free. Feet stay planted through the synchronized interaction.
+ if(ambushGraft){
+  const A=ambushGraft,t=A.stageTick/60;
+  if(A.stage==='climb'||A.stage==='bite'){
+   const b=A.stage==='bite'?1:easeAmbush(A.stageTick/60);
+   crouch+=.045*b;lean+=.12*b;twist+=.09*Math.sin(t*12)*b;
+   neckPitch+=.18*Math.sin(t*18)*b;headYaw+=.09*Math.sin(t*20)*b;branch+=.12*Math.sin(t*18)*b;
+   for(let i=0;i<2;i++){const side=R.arms[i].s;goal(i,GV(side*.70,1.13,.10),GV(side*.82,.95,-.16),GV(side*.40,.3,-.55),.65,.62*b)}
+  }else if(A.stage==='counter'){
+   const u=clamp(A.stageTick/56,0,1),w=Math.sin(Math.PI*u),j=Math.sin(t*25)*w;
+   lean+=.28*w;twist+=.52*j;headPitch+=.18*j;neckPitch+=.55*j;headYaw+=.39*j;branch+=.49*j;
+   for(let i=0;i<2;i++){const side=R.arms[i].s;goal(i,GV(side*.82,1.27,-.10),GV(side*.72,.94,-.18),GV(side*.5,.3,-.7),.15,w)}
+  }
+ }
  // Reactive impact and full-body weight transfer while the feet remain on the floor.
  let recoil=graftRecoil>0?Math.sin(Math.min(1,graftRecoil/.44)*Math.PI):0;
  lean-=.17*recoil*graftRecoilAmt;crouch+=.08*recoil;headPitch-=.11*recoil;neckPitch-=.28*recoil;
@@ -911,7 +929,7 @@ function updateGraft(dt){
 }
 gbuttons.forEach(b=>b.addEventListener('click',()=>triggerGraft(b.dataset.graft)));
 function stopFighters(){
- queued=null;action=null;idleTime=0;offset.set(0,0,0);worldRoot.position.set(0,0,0);
+ queued=null;action=null;idleTime=0;offset.set(0,0,0);worldRoot.position.set(0,0,0);worldRoot.rotation.set(0,0,0);ambushGraft=null;
  if(poseNow){poseNow.set(firstIdle);setGeo(geom,poseNow)}
  if(hand)hand.visible=false;if(body){body.rotation.set(0,0,0);body.material[closedHandMatIndex].visible=true}if(bladeGroup)bladeGroup.visible=false;if(arcRoot)setArcVisible(false);if(whooshRoot)setWhooshVisible(false);
  if(fxSound){try{fxSound.stop()}catch(e){}fxSound=null}
@@ -992,7 +1010,7 @@ const clearHeld=()=>{held.iap.clear();held.graft.clear();document.querySelectorA
 const vStatus=s=>{$('net-status').textContent=s};
 function vInput(id){
  if(duelMode==='practice'&&id!==duelOwn)return duelCleanInput(null);
- const s=held[id];return duelCleanInput({x:+s.has('right')-+s.has('left'),z:+s.has('down')-+s.has('up'),guard:s.has('guard')});
+ const s=held[id];return duelCleanInput({x:+s.has('right')-+s.has('left'),z:+s.has('down')-+s.has('up'),guard:s.has('guard'),special:s.has('special')});
 }
 function vInputSend(force=false){
  if(duelMode!=='online')return;
@@ -1011,9 +1029,14 @@ function vKey(e,down){
  let id=duelMode==='local'?'iap':duelOwn,dir=p1[k],attackIndex=-1;
  if(duelMode==='local'&&(p2[k]||'jklu iop'.replace(/ /g,'').includes(k)&&k.length===1)){id='graft';dir=p2[k];attackIndex=['j','k','l','u','i','o','p'].indexOf(k)}
  else{if(duelMode!=='local')dir=dir||p2[k];if(/^[1-7]$/.test(k))attackIndex=Number(k)-1}
+ if(k==='g'&&duelMode==='practice'&&duelOwn==='iap'){e.preventDefault();if(down&&!e.repeat)duel?.counterPractice();return}
  if(!dir&&attackIndex<0)return;e.preventDefault();
  if(dir){if(down)held[id].add(dir);else held[id].delete(dir);vInputSend(true)}
- if(down&&!e.repeat&&attackIndex>=0){const move=Object.keys(DUEL_MOVES[id])[attackIndex];if(move)vAttack(id,move)}
+ if(attackIndex>=0){
+  const move=Object.keys(DUEL_MOVES[id])[attackIndex];
+  if(move==='ambush'){if(down)held[id].add('special');else held[id].delete('special');vInputSend(true)}
+  if(down&&!e.repeat&&move)vAttack(id,move);
+ }
 }
 window.addEventListener('keydown',e=>vKey(e,true));window.addEventListener('keyup',e=>vKey(e,false));
 window.addEventListener('blur',()=>{clearHeld();vInputSend(true)});
@@ -1024,7 +1047,11 @@ function vBuildControls(){
   const panel=document.createElement('section');panel.className='vpanel '+id;
   const title=document.createElement('div');title.className='vpaneltitle';title.textContent=duelName(id)+(duelMode==='local'?(id==='iap'?' · P1':' · P2'):' · YOU');
   if(duelMode==='practice'){
-   const reset=document.createElement('button');reset.type='button';reset.className='vreset';reset.textContent='Reset training';reset.addEventListener('click',()=>{if(duelMode==='practice'&&duel)vResetPresentation(duel.newRound())});title.append(reset);
+   const tools=document.createElement('div');tools.className='vtitle-tools';
+   if(id==='iap'){
+    const counter=document.createElement('button');counter.type='button';counter.id='graft-counter';counter.className='vreset vcounter';counter.textContent='GRAFT Guard (G)';counter.title='Test the opponent’s guard counter while IAP is attached';counter.disabled=true;counter.addEventListener('click',()=>duel?.counterPractice());tools.append(counter);
+   }
+   const reset=document.createElement('button');reset.type='button';reset.className='vreset';reset.textContent='Reset training';reset.addEventListener('click',()=>{if(duelMode==='practice'&&duel)vResetPresentation(duel.newRound())});tools.append(reset);title.append(tools);
   }panel.append(title);
   const row=document.createElement('div');row.className='vpanelrow';
   const pad=document.createElement('div');pad.className='vpad';
@@ -1039,7 +1066,15 @@ function vBuildControls(){
   });
   const moves=document.createElement('div');moves.className='vmoves';
   Object.keys(DUEL_MOVES[id]).forEach((move,i)=>{
-   const b=document.createElement('button');b.type='button';b.dataset.vmove=move;b.dataset.vid=id;b.className='vmove';b.textContent=duelMoveName(id,move);const key=document.createElement('small');key.textContent=duelMode==='local'&&id==='graft'?['J','K','L','U','I','O','P'][i]:i+1;b.append(key);b.addEventListener('click',()=>vAttack(id,move));moves.append(b);
+   const b=document.createElement('button');b.type='button';b.dataset.vmove=move;b.dataset.vid=id;b.className='vmove';b.textContent=duelMoveName(id,move);const key=document.createElement('small');key.textContent=duelMode==='local'&&id==='graft'?['J','K','L','U','I','O','P'][i]:i+1;b.append(key);
+    if(move==='ambush'){
+     b.classList.add('vambush');b.title='Tap for one bite, hold to sustain Scion Ambush (5)';key.textContent='HOLD · 5';b.setAttribute('aria-label','Scion Ambush (hold, 5)');
+     const release=()=>{held[id].delete('special');b.classList.remove('vheld');vInputSend(true)};
+     b.addEventListener('pointerdown',e=>{if(b.disabled||e.button!==0)return;e.preventDefault();b.setPointerCapture?.(e.pointerId);held[id].add('special');b.classList.add('vheld');vInputSend(true);vAttack(id,move)});
+     for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,release);
+     b.addEventListener('click',e=>{if(e.detail===0)vAttack(id,move)});
+    }else b.addEventListener('click',()=>vAttack(id,move));
+    moves.append(b);
   });
   row.append(pad,moves);panel.append(row);root.append(panel);
  }
@@ -1072,8 +1107,32 @@ function vRestart(){
  const s=duel.newRound();vResetPresentation(s);
 }
 $('rematch').addEventListener('click',vRestart);$('match-exit').addEventListener('click',showSelection);
+function vRenderAmbushIAP(p,s){
+ const A=s.ambush,t=A.stageTick/60,neck=graftRig.neck.getWorldPosition(new THREE.Vector3());
+ const liftHeight=Math.max(.75,neck.y-.75);
+ let height=A.lift*liftHeight+A.vault;
+ if(A.stage==='run')height+=.035*Math.abs(Math.sin(t*18))*easeAmbush(t/.15);
+ const yaw=p.yaw-Math.atan2(GD.x,GD.z);
+ worldRoot.position.set(p.x,height,p.z);worldRoot.rotation.set(0,yaw,0);
+ if(A.stage==='counter'){
+  const u=clamp(A.stageTick/56,0,1),angle=-Math.PI*2*easeAmbush(u);
+  const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(GD.z,0,-GD.x),angle);
+  worldRoot.quaternion.multiply(q);worldRoot.position.y+=.49*(1-Math.cos(angle));
+ }else if(A.stage==='release'){
+  const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(GD.z,0,-GD.x),-.17*Math.sin(Math.PI*clamp(A.stageTick/40,0,1)));
+  worldRoot.quaternion.multiply(q);
+ }
+ worldRoot.updateMatrixWorld(true);
+ const contact=neck.clone().addScaledVector(gFacing(),-.065);contact.y+=.045;
+ const local=ambushRig.canonical(worldRoot.worldToLocal(contact));
+ action=null;bladeGroup.visible=false;setArcVisible(false);setWhooshVisible(false);
+ ambushRig.render(poseNow,A,local,s.tick/60);
+ hand.visible=false;body.material[closedHandMatIndex].visible=true;setGeo(geom,poseNow);
+ contactShadow.position.set(p.x,.006,p.z);contactShadow.material.opacity=.62*(1-.80*A.lift);
+}
 function vRenderIAP(p,s){
- worldRoot.position.set(p.x,0,p.z);worldRoot.rotation.y=p.yaw-Math.atan2(GD.x,GD.z);
+ if(p.move==='ambush'&&s.ambush&&ambushRig){vRenderAmbushIAP(p,s);return}
+ worldRoot.position.set(p.x,0,p.z);worldRoot.rotation.set(0,p.yaw-Math.atan2(GD.x,GD.z),0);contactShadow.material.opacity=.62;
  let open=false;
  if(p.move&&clipData[p.move]){
   const c=clipData[p.move],t=Math.min(c.duration,p.moveTick/DUEL_HZ);
@@ -1105,7 +1164,7 @@ function vRenderIAP(p,s){
 }
 function gFacing(){return duelControl==='versus'?new THREE.Vector3(Math.sin(graftRoot.rotation.y),0,Math.cos(graftRoot.rotation.y)):GD}
 function vRenderGraft(p,s,dt){
- graftRoot.position.set(p.x,.0004,p.z);graftRoot.rotation.y=p.yaw;graftIdle=s.tick/DUEL_HZ-dt;
+ graftRoot.position.set(p.x,.0004,p.z);graftRoot.rotation.y=p.yaw;graftIdle=s.tick/DUEL_HZ-dt;ambushGraft=s.ambush||null;
  versusGraftStep=Math.min(1,Math.hypot(p.vx,p.vz)/1.0);versusGraftPhase=p.step;
  graftRecoil=Math.min(.43,p.stun/60);graftRecoilAmt=.85;
  graftAction=p.move?{name:p.move,time:p.moveTick/60,hit:true}:null;
@@ -1124,7 +1183,10 @@ function vCamera(s,dt){
 function vHUD(s){
  for(const id of ['iap','graft']){
   const p=s.players[id];$('hp-'+id).style.width=p.hp+'%';$('hpnum-'+id).textContent=Math.ceil(p.hp);
-  const state=p.move?duelMoveName(id,p.move):p.guard?'GUARD':p.stun?'HIT · RECOVERING':'READY';
+  const a=s.ambush;
+  let state=p.move?duelMoveName(id,p.move):p.guard?'GUARD':p.stun?'HIT · RECOVERING':'READY';
+  if(a&&id==='iap')state=({run:'SCION AMBUSH · RUN',climb:'CLIMBING',bite:'BITING · '+a.bites,release:'DISMOUNT',counter:'THROWN OFF'})[a.stage]||state;
+  if(a&&id==='graft')state=a.stage==='counter'?'GUARD COUNTER':a.stage==='bite'||a.stage==='climb'?'GRABBED · GUARD TO ESCAPE':state;
   $('move-'+id).textContent=duelMode==='practice'?(id===duelOwn?'YOU · ':'TARGET · ')+state:state;
  }
  $('match-clock').textContent=duelMode==='practice'?'∞':Math.ceil(s.remaining/60);
@@ -1133,7 +1195,11 @@ function vHUD(s){
  if(s.phase==='over'){
   if($('match-result').hidden){$('match-result').hidden=false;$('result-title').textContent=s.winner==='draw'?'DRAW':duelName(s.winner)+' WINS';$('rematch').textContent='Rematch'}
  }else $('match-result').hidden=true;
- for(const b of document.querySelectorAll('.vmove')){const p=s.players[b.dataset.vid];b.disabled=s.phase!=='fight'||!!p.move||p.guard||p.stun>0}
+ for(const b of document.querySelectorAll('.vmove')){
+  const p=s.players[b.dataset.vid],special=b.dataset.vmove==='ambush'&&p.move==='ambush'&&s.ambush&&['run','climb','bite'].includes(s.ambush.stage);
+  b.disabled=s.phase!=='fight'||(!special&&(!!s.ambush||!!p.move||p.guard||p.stun>0));
+ }
+ const counter=$('graft-counter');if(counter)counter.disabled=!(s.phase==='fight'&&s.ambush&&['climb','bite'].includes(s.ambush.stage));
  $('match-status').textContent=duelMode==='practice'?'TRAINING':duelMode==='local'?'LOCAL · TWO PLAYERS':'ONLINE · '+duelName(duelOwn)+(duelRTT===null?'':' · '+Math.round(duelRTT)+' ms');
 }
 function vReceiveSnapshot(s){
@@ -1156,14 +1222,14 @@ function updateVersus(dt){
  }
  if(duelMode==='online'&&now-duelLastPing>2000){duelLastPing=now;vSend(netSocket,{t:'ping',at:now})}
  const s=duelView;if(!s)return;
- vRenderIAP(s.players.iap,s);vRenderGraft(s.players.graft,s,dt);
- for(const e of s.events){if(!e||!Number.isInteger(e.id)||e.id<=duelEvent)continue;duelEvent=e.id;if(e.type==='hit'&&Number.isFinite(e.x)&&Number.isFinite(e.z)){impactFx(new THREE.Vector3(e.x,0.91,e.z),e.move==='beam'?'beam':e.blocked?'wood':e.move==='slam'?'slam':'wood');gSound(e.blocked?'wood':e.move)}}
+ vRenderGraft(s.players.graft,s,dt);vRenderIAP(s.players.iap,s);
+ for(const e of s.events){if(!e||!Number.isInteger(e.id)||e.id<=duelEvent)continue;duelEvent=e.id;if(e.type==='hit'&&Number.isFinite(e.x)&&Number.isFinite(e.z)){impactFx(e.move==='ambush'?graftRig.neck.getWorldPosition(new THREE.Vector3()):new THREE.Vector3(e.x,0.91,e.z),e.move==='beam'?'beam':e.blocked?'wood':e.move==='slam'?'slam':'wood');gSound(e.blocked?'wood':e.move)}}
  vCamera(s,dt);vHUD(s);
 }
 
 // Public matchmaking over one authenticated-by-origin, encrypted WebSocket
 // connection per browser. The server, not either player, owns match state.
-const ONLINE_VERSION=3, DEFAULT_MULTIPLAYER_SERVER='https://gliftek-combat-dojo.onrender.com';
+const ONLINE_VERSION=DUEL_VER, DEFAULT_MULTIPLAYER_SERVER='https://gliftek-combat-dojo.onrender.com';
 let netSocket=null,netEpoch=0,netRetryTimer=null,netSeq=0,netMatch=null,netConnectStart=0,netAttempts=0,netRematchWaiting=false;
 const vSend=(socket,message)=>{
  try{if(socket?.readyState===WebSocket.OPEN&&socket.bufferedAmount<65536){socket.send(JSON.stringify(message));return true}}catch{}
@@ -1263,3 +1329,4 @@ boot().catch(fail);
 
 }catch(error){console.error(error);const loading=document.getElementById('loading'),panel=document.getElementById('error');if(loading)loading.hidden=true;if(panel)panel.hidden=false;document.getElementById('error-text').textContent='Game initialization failed: '+(error.message||error);}
 })();
+

@@ -7,7 +7,7 @@ const {randomUUID}=require('node:crypto');
 const {performance}=require('node:perf_hooks');
 const {WebSocketServer,WebSocket}=require('ws');
 const {DUEL_HZ,DUEL_VER,DUEL_MOVES,duelOther,createDuelEngine}=require('./engine.cjs');
-const NET_VERSION=3;
+const NET_VERSION=DUEL_VER;
 function createServer(options={}){
  const maxClients=options.maxClients??100, maxMatches=options.maxMatches??40;
  const connections=new Set(), waiting=new Map(), matches=new Map();
@@ -205,3 +205,4 @@ if(require.main===module){
  for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>service.close().then(()=>process.exit(0)));
 }
 module.exports={createServer,NET_VERSION};
+

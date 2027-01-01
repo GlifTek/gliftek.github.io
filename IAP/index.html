@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#141915">
 <title>Combat Dojo — IAP &amp; GRAFT</title>
-<link rel="stylesheet" href="online-v02/styles/dojo.css?v=practice1">
+<link rel="stylesheet" href="online-v02/styles/dojo.css?v=ambush1">
 </head>
 <body data-fighter="select">
 <main id="arena" aria-label="Character training dojo">
@@ -40,7 +40,7 @@
   <section id="chooser" aria-label="Select a fighter" hidden>
      <h2>Choose your fighter</h2><div id="mode-switch"><button id="mode-practice" type="button" aria-pressed="true">Training</button><button id="mode-preview" type="button" aria-pressed="false">Animation Preview</button><button id="mode-online" type="button">Online Versus</button></div><p class="vtraining" id="selection-hint">Choose your fighter. The other fighter stays in place and takes damage.</p>
      <div class="fighter-grid">
-       <button class="fighter-card iap-card" id="choose-iap" aria-label="Play IAP"><div class="fighter-art"><img src="online-v02/textures/iap-portrait.webp" alt="Intelligent Alien Pachyderm in fighting stance"></div><div class="fighter-info"><b>IAP</b><small>Intelligent Alien Pachyderm</small><span>4 powers <span aria-hidden="true">→</span></span></div></button>
+       <button class="fighter-card iap-card" id="choose-iap" aria-label="Play IAP"><div class="fighter-art"><img src="online-v02/textures/iap-portrait.webp" alt="Intelligent Alien Pachyderm in fighting stance"></div><div class="fighter-info"><b>IAP</b><small>Intelligent Alien Pachyderm</small><span>5 powers <span aria-hidden="true">→</span></span></div></button>
        <button class="fighter-card graft-card" id="choose-graft" aria-label="Play GRAFT"><div class="fighter-art"><img src="online-v02/textures/graft-portrait.webp" alt="David's GRAFT character"></div><div class="fighter-info"><b>GRAFT</b><small>The Orchard Keeper · David</small><span>7 powers <span aria-hidden="true">→</span></span></div></button>
      </div>
    </section>
@@ -64,7 +64,9 @@
   <div id="error" role="alert" hidden><h2>Unable to start the dojo</h2><p id="error-text" style="overflow-wrap:anywhere"></p><button onclick="location.reload()">Try again</button></div>
 </main>
 <script defer src="online-v02/scripts/three-orbit.js"></script>
-<script defer src="online-v02/scripts/combat.js?v=practice1"></script>
-<script defer src="online-v02/scripts/dojo.js?v=insidewalls1"></script>
+<script defer src="online-v02/scripts/combat.js?v=ambush1"></script>
+<script defer src="online-v02/scripts/ambush-poses.js?v=ambush1"></script>
+<script defer src="online-v02/scripts/dojo.js?v=ambush1"></script>
 </body>
 </html>
+
