@@ -1,8 +1,9 @@
 // Shared, serializable 60 Hz combat simulation. This is a provisional ruleset:
 // damage, hit windows, ranges and movement values can all be replaced later.
-const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=6;
+const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=7;
 // Each beat is authoritative, shared by local practice and the network simulation.
 const DUEL_AMBUSH={climb:102,anticipate:90,bitePeriod:34,biteContact:19,release:40,counter:56};
+const DUEL_BLOOM={minimum:24,pulse:42,release:34,inflate:180};
 const DUEL_FINISH={hover:88,land:120,celebrate:150,end:546};
 const DUEL_MOVES={
  iap:{
@@ -43,19 +44,19 @@ function createDuelEngine({practiceFighter=null}={}){
   round++;commands.iap=commands.graft=null;input.iap=duelCleanInput(null);input.graft=duelCleanInput(null);
   const make=(id,x,yaw)=>({id,x,z:0,yaw,hp:100,vx:0,vz:0,guard:false,stun:0,move:null,moveTick:0,moveId:0,hit:false,flash:0,step:0});
   const startDistance=practice ? .55 : 1.12;
-  S={v:DUEL_VER,round,tick:0,phase:'countdown',count:180,remaining:90*DUEL_HZ,winner:null,ambush:null,finish:null,players:{iap:make('iap',-startDistance,Math.PI/2),graft:make('graft',startDistance,-Math.PI/2)},events:[]};
+  S={v:DUEL_VER,round,tick:0,phase:'countdown',count:180,remaining:90*DUEL_HZ,winner:null,ambush:null,bloom:null,finish:null,players:{iap:make('iap',-startDistance,Math.PI/2),graft:make('graft',startDistance,-Math.PI/2)},events:[]};
   return S;
  }
  function pushEvent(e){S.events.push({...e,id:++eventSerial,tick:S.tick});if(S.events.length>12)S.events.shift()}
  function setInput(id,v){if(Object.hasOwn(input,id))input[id]=duelCleanInput(id===target?null:v)}
  function attack(id,m){
-  if(S.ambush||id===target||!Object.hasOwn(DUEL_MOVES,id)||!Object.hasOwn(DUEL_MOVES[id],m)||S.phase!=='fight')return false;
+  if(S.ambush||S.bloom||id===target||!Object.hasOwn(DUEL_MOVES,id)||!Object.hasOwn(DUEL_MOVES[id],m)||S.phase!=='fight')return false;
   // One pending command per fighter, and no buffered attacks from a blocked/stunned fighter.
   const p=S.players[id];if(p.move||p.guard||p.stun>0||commands[id])return false;
   commands[id]=m;return true;
  }
  function clearMoves(){for(const p of Object.values(S.players)){p.move=null;p.moveTick=0;p.guard=false;p.vx=p.vz=0;p.stun=0}}
- function over(w){S.phase='over';S.winner=w;S.ambush=null;clearMoves();pushEvent({type:'over',winner:w})}
+ function over(w){S.phase='over';S.winner=w;S.ambush=null;S.bloom=null;clearMoves();pushEvent({type:'over',winner:w})}
  function beginKO(w){
   const a=S.ambush,p=S.players.iap,g=S.players.graft;
   let escape=null;
@@ -70,7 +71,7 @@ function createDuelEngine({practiceFighter=null}={}){
    p.x=escape.toX;p.z=escape.toZ;
   }
   S.phase='knockout';S.winner=w;S.finish={age:0,defeated:{iap:p.hp<=0,graft:g.hp<=0},escape};
-  S.ambush=null;commands.iap=commands.graft=null;clearMoves();
+  S.ambush=null;S.bloom=null;commands.iap=commands.graft=null;clearMoves();
   pushEvent({type:'knockout',winner:w,defeated:S.finish.defeated});
  }
  function finishStep(){
@@ -102,6 +103,7 @@ function createDuelEngine({practiceFighter=null}={}){
   pushEvent({type:'ambush',stage:'run'});
  }
  function counterPractice(){
+  if(practice==='graft'&&S.bloom?.stage==='hold'){S.bloom.counterRequested=true;return true}
   const a=S.ambush;
   if(practice!=='iap'||!a||!['climb','anticipate','bite'].includes(a.stage))return false;
   a.counterRequested=true;return true;
@@ -166,6 +168,46 @@ function createDuelEngine({practiceFighter=null}={}){
   else if(!S.ambush&&S.remaining===0)over(p.hp===g.hp?'draw':p.hp>g.hp?'iap':'graft');
   return S;
  }
+ // Full Bloom uses an authoritative held grab, identical in training and online.
+ function beginBloom(){
+  const p=S.players.iap,g=S.players.graft;
+  S.bloom={stage:'hold',stageTick:0,heldTicks:0,pressure:0,fromPressure:0,counterRequested:false,escaped:false};
+  p.move=null;p.moveTick=0;p.guard=false;p.stun=0;p.vx=p.vz=0;
+  g.vx=g.vz=0;commands.iap=commands.graft=null;
+  pushEvent({type:'bloom',stage:'hold'});
+ }
+ function releaseBloom(escaped=false){
+  const b=S.bloom;b.stage='release';b.stageTick=0;b.fromPressure=b.pressure;b.escaped=escaped;
+  pushEvent({type:'bloom',stage:'release',escaped});
+ }
+ function stepBloom(){
+  const b=S.bloom,p=S.players.iap,g=S.players.graft;
+  b.stageTick++;p.vx=p.vz=g.vx=g.vz=0;p.guard=false;g.guard=false;
+  if(p.flash>0)p.flash--;if(g.flash>0)g.flash--;
+  if(b.stage==='hold'){
+   if(b.counterRequested||(!target&&input.iap.guard)){releaseBloom(true)}
+   else {
+    b.heldTicks++;b.pressure=duelEase(b.heldTicks/DUEL_BLOOM.inflate);
+    // A tap keeps the usual 24 damage. Sustained squeezes add small pulses.
+    if(b.heldTicks%DUEL_BLOOM.pulse===0&&input.graft.special){
+     p.hp=Math.max(0,p.hp-4);p.flash=7;
+     pushEvent({type:'hit',attacker:'graft',defender:'iap',move:'bloom',blocked:false,damage:4,x:p.x,z:p.z,y:.63,squeeze:true});
+     if(p.hp===0){beginKO('graft');return S}
+    }
+    if(!input.graft.special&&b.heldTicks>=DUEL_BLOOM.minimum)releaseBloom(false);
+   }
+  }else{
+   b.pressure=b.fromPressure*(1-duelEase(b.stageTick/DUEL_BLOOM.release));
+   if(b.stageTick>=DUEL_BLOOM.release){
+    p.stun=0;g.move=null;g.moveTick=0;g.hit=false;S.bloom=null;
+    pushEvent({type:'bloom',stage:'end',escaped:b.escaped});
+   }
+  }
+  if(!practice)S.remaining=Math.max(0,S.remaining-1);
+  if(S.remaining===0&&S.bloom?.stage==='hold')releaseBloom(false);
+  if(!S.bloom&&S.remaining===0)over(p.hp===g.hp?'draw':p.hp>g.hp?'iap':'graft');
+  return S;
+ }
  function step(){
   S.tick++;
   if(S.phase==='over')return S;
@@ -175,6 +217,7 @@ function createDuelEngine({practiceFighter=null}={}){
   }
   const P=S.players;
   if(S.ambush)return stepAmbush();
+  if(S.bloom)return stepBloom();
   if(commands.iap==='ambush'){
    const p=P.iap;commands.iap=null;
    if(!p.move&&!p.stun&&!p.guard&&!input.iap.guard){beginAmbush();return stepAmbush()}
@@ -227,15 +270,18 @@ function createDuelEngine({practiceFighter=null}={}){
    const face=Math.cos(o.yaw-Math.atan2(-dx,-dz))>.15,blocked=o.guard&&face;
    hits.push({id,def:o.id,move:p.move,damage:blocked?Math.max(1,Math.round(d.damage*.20)):d.damage,stun:blocked?.11:d.stun,knock:d.knock*(blocked?.35:1),blocked,nx:dx/Math.max(.001,dist),nz:dz/Math.max(.001,dist)});
   }
+  let caughtBloom=false;
   for(const h of hits){
    const o=P[h.def];o.hp=Math.max(0,o.hp-h.damage);o.stun=Math.max(o.stun,Math.round(h.stun*DUEL_HZ));o.flash=h.blocked?6:10;
-   if(o.id!==target){
+   if(h.move==='bloom'&&!h.blocked){caughtBloom=true;o.vx=o.vz=0}
+   else if(o.id!==target){
     o.x=duelLimit(o.x+h.nx*h.knock,-2.25,2.25);o.z=duelLimit(o.z+h.nz*h.knock,-1.65,1.65);
     o.vx=h.nx*(h.blocked?.25:.8);o.vz=h.nz*(h.blocked?.25:.8);
    }else{o.vx=o.vz=0}
    pushEvent({type:'hit',attacker:h.id,defender:h.def,move:h.move,blocked:h.blocked,damage:h.damage,x:o.x,z:o.z});
   }
   separate();
+  if(caughtBloom&&P.iap.hp>0&&P.graft.hp>0){beginBloom();return S}
   for(const p of Object.values(P)){
    if(p.move&&p.moveTick>=Math.ceil(DUEL_MOVES[p.id][p.move].duration*DUEL_HZ)){p.move=null;p.moveTick=0;p.hit=false;p.vx=p.vz=0}
    if(!p.move){const o=P[duelOther(p.id)];p.yaw=Math.atan2(o.x-p.x,o.z-p.z)}
@@ -249,6 +295,7 @@ function createDuelEngine({practiceFighter=null}={}){
  return {get state(){return S},newRound,setInput,attack,counterPractice,step,snapshot(){return JSON.parse(JSON.stringify(S))}};
 }
 function validateDuelSnapshot(s){
+ if(s?.bloom&&(!['hold','release'].includes(s.bloom.stage)||!['stageTick','heldTicks','pressure','fromPressure'].every(k=>Number.isFinite(s.bloom[k]))||s.bloom.pressure<0||s.bloom.pressure>1))return false;
  if(s?.ambush&&(!['run','climb','anticipate','bite','release','counter'].includes(s.ambush.stage)||!['stageTick','runTicks','yaw','lift','vault','bites','fromLift'].every(k=>Number.isFinite(s.ambush[k]))))return false;
  if(!s||s.v!==DUEL_VER||!Number.isInteger(s.round)||s.round<1||!Number.isInteger(s.tick)||s.tick<0||!['countdown','fight','knockout','over'].includes(s.phase)||!Number.isFinite(s.remaining)||s.remaining<0||s.remaining>5400||!Array.isArray(s.events)||s.events.length>12)return false;
  if(s.finish&&(!Number.isFinite(s.finish.age)||s.finish.age<0||s.finish.age>DUEL_FINISH.end||typeof s.finish.defeated?.iap!=='boolean'||typeof s.finish.defeated?.graft!=='boolean'))return false;
@@ -260,6 +307,7 @@ function interpolateDuel(a,b,t){
  const f=duelLimit((t-a.tick)/(b.tick-a.tick),0,1),s={...a,players:{},events:b.events};
  if(f>=.999)return b;
  const mix=(p,q)=>p+(q-p)*f;
+ if(a.bloom&&b.bloom&&a.bloom.stage===b.bloom.stage)s.bloom={...a.bloom,stageTick:mix(a.bloom.stageTick,b.bloom.stageTick),heldTicks:mix(a.bloom.heldTicks,b.bloom.heldTicks),pressure:mix(a.bloom.pressure,b.bloom.pressure)};
  if(a.finish&&b.finish)s.finish={...a.finish,age:mix(a.finish.age,b.finish.age)};
  if(a.ambush&&b.ambush&&a.ambush.stage===b.ambush.stage)s.ambush={...a.ambush,stageTick:mix(a.ambush.stageTick,b.ambush.stageTick),lift:mix(a.ambush.lift,b.ambush.lift),vault:mix(a.ambush.vault,b.ambush.vault)};
  for(const id of ['iap','graft']){

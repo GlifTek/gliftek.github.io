@@ -15,7 +15,7 @@ const geo={map,geometry:{groups:g.groups.map(([start,count,materialIndex])=>({st
 const slice=(a,b)=>dojo.slice(dojo.indexOf(a),dojo.indexOf(b,dojo.indexOf(a)));
 const script=src+'\n'+combat+'\n'+rigSrc+'\n'+`
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
-let victoryShot=null,victoryFrame=null,ambushRig,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,versusGraftStep=0,versusGraftPhase=0;
+let victoryShot=null,victoryFrame=null,ambushRig,ambushGraft=null,graftFinish=null,graftBloom=null,ambushRoot=null,ambushDeparture=null,versusGraftStep=0,versusGraftPhase=0;
 const scene=new THREE.Scene(),worldRoot=new THREE.Group(),contactShadow={position:new THREE.Vector3(),material:{opacity:1}},body={material:Array.from({length:12},()=>new THREE.MeshStandardMaterial())},hand={},bladeGroup={},closedHandMatIndex=9;scene.add(worldRoot);
 let poseNow=new Float32Array(rest.length),action=null,duelMoveSeen={iap:0,graft:0},geom=geo;
 const setGeo=()=>{},setArcVisible=()=>{},setWhooshVisible=()=>{},gSound=()=>{},stepEffects=()=>{},createGraftEffects=()=>{},sample=(clip,t,p)=>p.set(rest),clipData={idle:{}};
