@@ -12,7 +12,7 @@ function fail(error){console.error(error);$('loading').hidden=true;$('entry-scre
 window.addEventListener('unhandledrejection',e=>{if(!ready)fail(e.reason)});
 let ready=false,entered=false,paused=false,renderer,scene,camera,controls,meta,body,hand,geom,handGeom,clipData={},bladeData,bladeGroup,bladeObjects=[],baseDistance=3.2;
 let ambushRig=null,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,battleVoice=null;
-let koShot=null,victoryConfetti=null;
+let koShot=null,victoryShot=null,victoryFrame=null,victoryConfetti=null;
 const clock=new THREE.Clock();const worldRoot=new THREE.Group();const offset=new THREE.Vector3();
 const current=new THREE.Vector3(),temp=new THREE.Vector3(),camDelta=new THREE.Vector3(),targetDesired=new THREE.Vector3(),targetNow=new THREE.Vector3();
 let action=null,queued=null,idleTime=0,poseNow,poseTmp,poseStart,handPose,firstIdle;let fxSound=null;let loadDone=0;
@@ -842,7 +842,7 @@ function gPose(dt){
   crouch=-.015*z+.015*l;lean=-.63*a-.015*l;twist=.015*a;headPitch=-.94*a-.07*l;neckPitch=-.62*a-.08*l;headYaw=.03*a;branch=.34*a;
   for(let i=0;i<2;i++){const side=R.arms[i].s;goal(i,GV(side*(.81+.03*l),.86+.26*a-.22*l,-.22-.12*a),GV(side*.84,1.07,-.29),GV(side*.75,.12-.35*l,-.38),.14,Math.max(z,l))}
  }else if(graftFinish?.winner){
-  const t=graftFinish.time;celebration=gSmooth(0,.38,t);wave=.5+.5*Math.sin(t*7.8);
+  const t=graftFinish.time;celebration=gSmooth(0,.38,t);wave=.5+.5*Math.sin(t*7.8);headYaw+=(graftFinish.lookYaw||0)*1.35;
   crouch=.035+.03*(1-wave)*celebration;lean=-.075*celebration;headPitch=-.11*celebration;neckPitch=-.12*celebration;branch=.56*celebration*Math.sin(t*6.2);
   for(let i=0;i<2;i++){const side=R.arms[i].s;goal(i,GV(side*.64,1.70+.17*wave,.22),GV(side*.91,1.42,-.10),GV(side*.26,.95,.10),1.5,celebration)}
  }
@@ -1255,7 +1255,8 @@ function vRenderAmbushIAP(p,s){
 }
 function vRenderFinishIAP(p,s){
  const f=s.finish,t=f.age/60,ko=f.defeated.iap,win=s.winner==='iap'&&!ko,celebrate=win&&f.age>=DUEL_FINISH.celebrate;
- worldRoot.position.set(p.x,0,p.z);worldRoot.rotation.set(0,p.yaw-Math.atan2(GD.x,GD.z),0);worldRoot.scale.setScalar(1);
+ const facing=celebrate&&victoryFrame?victoryFrame.yaw:p.yaw;
+ worldRoot.position.set(p.x,0,p.z);worldRoot.rotation.set(0,facing-Math.atan2(GD.x,GD.z),0);worldRoot.scale.setScalar(1);
  action=null;bladeGroup.visible=false;setArcVisible(false);setWhooshVisible(false);hand.visible=false;body.material[closedHandMatIndex].visible=true;
  if(ko){
   const m=duelKOPose(f.age);
@@ -1273,7 +1274,7 @@ function vRenderFinishIAP(p,s){
   worldRoot.position.y+=Math.max(0,-vIAPFloor(poseNow));
  }else if(celebrate){
   const k=f.age-DUEL_FINISH.celebrate,sec=k/60;
-  ambushRig.render(poseNow,{stage:'victory',stageTick:k},{},sec);
+  ambushRig.render(poseNow,{stage:'victory',stageTick:k},{lookYaw:victoryFrame?.lookYaw||0},sec);
   const remaining=(DUEL_FINISH.end-f.age)/60;
   const hop=.19*Math.pow(Math.max(0,Math.sin(sec*6.6)),2)*easeAmbush(sec/.3)*easeAmbush(remaining/.42);
   worldRoot.position.y+=hop-vIAPFloor(poseNow)+.005;
@@ -1340,19 +1341,24 @@ function vRenderGraft(p,s,dt){
   }else{
    const win=s.winner==='graft'&&f.age>=DUEL_FINISH.celebrate;
    graftIdle=win?(f.age-DUEL_FINISH.celebrate)/60-dt:0;
-   if(win)graftFinish={winner:true,time:(f.age-DUEL_FINISH.celebrate)/60};
+   if(win){if(victoryFrame)graftRoot.rotation.y=victoryFrame.yaw;graftFinish={winner:true,time:(f.age-DUEL_FINISH.celebrate)/60,lookYaw:victoryFrame?.lookYaw||0};}
    gPose(dt);vFlashFighter('graft',0);
   }
  }else{gPose(dt);vFlashFighter('graft',0)}
  stepEffects(dt);
 }
 function resetKOShot(){
- if(!koShot)return;
- if(camera&&controls){
-  camera.position.copy(koShot.from);controls.target.copy(koShot.look);camera.fov=koShot.initialFov;camera.updateProjectionMatrix();
+ const original=koShot||victoryShot;
+ if(original&&camera&&controls){
+  camera.position.copy(original.from);controls.target.copy(original.look);camera.fov=original.initialFov;camera.updateProjectionMatrix();
   controls.enabled=true;controls.enableDamping=true;controls.update();
  }
- koShot=null;
+ koShot=null;victoryShot=null;victoryFrame=null;
+}
+function prepareWinnerShot(s){
+ if(!s.finish||s.finish.age<DUEL_FINISH.celebrate||!['iap','graft'].includes(s.winner))return;
+ if(!victoryShot){victoryShot=createWinnerShot(THREE,camera,controls.target,s.players[s.winner],s.winner,camera.aspect);controls.enabled=false;}
+ victoryFrame=sampleWinnerShot(THREE,victoryShot,s.finish.age,camera.aspect);
 }
 function graftKOFramePoints(){
  const bounds=[],heroBounds=[],add=(p,r,arr=bounds)=>{
@@ -1381,6 +1387,10 @@ function vGraftKOCamera(s){
  camera.fov=frame.fov;camera.updateProjectionMatrix();camera.lookAt(frame.target);camera.updateMatrixWorld(true);
 }
 function vCamera(s,dt){
+ if(victoryFrame&&s.finish&&s.finish.age>=DUEL_FINISH.celebrate){
+  camera.position.copy(victoryFrame.position);controls.target.copy(victoryFrame.target);
+  camera.fov=victoryFrame.fov;camera.updateProjectionMatrix();camera.lookAt(victoryFrame.target);camera.updateMatrixWorld(true);return;
+ }
  if(s.finish?.defeated.graft&&!s.finish.defeated.iap){vGraftKOCamera(s);return}
  const a=s.players.iap,b=s.players.graft,shoot=!!(s.ambush||s.finish);
  const ga=graftRig.scion.getWorldPosition(new THREE.Vector3()),iapTop=worldRoot.position.y+1.12;
@@ -1450,6 +1460,7 @@ function updateVersus(dt){
  }
  if(duelMode==='online'&&now-duelLastPing>2000){duelLastPing=now;vSend(netSocket,{t:'ping',at:now})}
  const s=duelView;if(!s)return;
+ prepareWinnerShot(s);
  vRenderGraft(s.players.graft,s,dt);vRenderIAP(s.players.iap,s);
  for(const e of s.events){
   if(!e||!Number.isInteger(e.id)||e.id<=duelEvent)continue;duelEvent=e.id;

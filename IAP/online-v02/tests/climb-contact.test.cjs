@@ -15,7 +15,7 @@ const geo={map,geometry:{groups:g.groups.map(([start,count,materialIndex])=>({st
 const slice=(a,b)=>dojo.slice(dojo.indexOf(a),dojo.indexOf(b,dojo.indexOf(a)));
 const script=src+'\n'+combat+'\n'+rigSrc+'\n'+`
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
-let ambushRig,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,versusGraftStep=0,versusGraftPhase=0;
+let victoryShot=null,victoryFrame=null,ambushRig,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,versusGraftStep=0,versusGraftPhase=0;
 const scene=new THREE.Scene(),worldRoot=new THREE.Group(),contactShadow={position:new THREE.Vector3(),material:{opacity:1}},body={material:Array.from({length:12},()=>new THREE.MeshStandardMaterial())},hand={},bladeGroup={},closedHandMatIndex=9;scene.add(worldRoot);
 let poseNow=new Float32Array(rest.length),action=null,duelMoveSeen={iap:0,graft:0},geom=geo;
 const setGeo=()=>{},setArcVisible=()=>{},setWhooshVisible=()=>{},gSound=()=>{},stepEffects=()=>{},createGraftEffects=()=>{},sample=(clip,t,p)=>p.set(rest),clipData={idle:{}};
@@ -39,7 +39,14 @@ function shot(s){
  });
  return {errors,finite:poseNow.every(Number.isFinite),floor:vIAPFloor(poseNow),position:worldRoot.position.toArray(),pose:poseNow.slice()};
 }
-;({init,shot,THREE,DUEL_AMBUSH,sampleIAPClimb,IAP_CLIMB_TRACKS});
+function expressionArea(wide){
+ const p=ambushRig.expressionLipPoints(wide).map(v=>[v.x,v.y]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),h=[];
+ for(const v of p){while(h.length>=2&&cross(h.at(-2),h.at(-1),v)<=0)h.pop();h.push(v)}
+ const n=h.length;for(const v of p.slice().reverse()){while(h.length>n&&cross(h.at(-2),h.at(-1),v)<=0)h.pop();h.push(v)}
+ return Math.abs(h.reduce((sum,v,i)=>{const q=h[(i+1)%h.length];return sum+v[0]*q[1]-v[1]*q[0]},0))/2;
+}
+;({init,shot,THREE,DUEL_AMBUSH,sampleIAPClimb,IAP_CLIMB_TRACKS,expressionArea});
 `;
 const bytes=gun('models/graft.mesh.gz'),graftBytes=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
 const api=vm.runInNewContext(script,{console,performance,rest,beam,geo,graftBytes,document:{querySelectorAll:()=>[]}});
@@ -76,4 +83,9 @@ test('actual original skinned GRAFT and IAP meshes retain limb contact through t
  S.ambush={stage:'climb',stageTick:102,lift:1,vault:0};const end=api.shot(S);
  S.ambush={stage:'anticipate',stageTick:0,lift:1,vault:0};const next=api.shot(S);
  assert(Math.hypot(...end.position.map((x,i)=>x-next.position[i]))<.03);
+});
+
+test('ambush trapezoid mouth has approximately twice the old lip opening area',()=>{
+ const ratio=api.expressionArea(true)/api.expressionArea(false);
+ assert(ratio>1.9&&ratio<2.2,'mouth opening area ratio '+ratio);
 });

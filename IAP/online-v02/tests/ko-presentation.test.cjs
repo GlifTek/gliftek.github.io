@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const read=name=>fs.readFileSync(path.join(__dirname,'../scripts/',name),'utf8');
-const {THREE,createGraftKOShot,sampleGraftKOShot,createVictoryConfetti,DUEL_FINISH}=vm.runInNewContext([read('three-orbit.js'),read('combat.js'),read('ko-presentation.js'),';({THREE,createGraftKOShot,sampleGraftKOShot,createVictoryConfetti,DUEL_FINISH})'].join('\n'),{console});
+const {THREE,createGraftKOShot,sampleGraftKOShot,createWinnerShot,sampleWinnerShot,createVictoryConfetti,DUEL_FINISH}=vm.runInNewContext([read('three-orbit.js'),read('combat.js'),read('ko-presentation.js'),';({THREE,createGraftKOShot,sampleGraftKOShot,createWinnerShot,sampleWinnerShot,createVictoryConfetti,DUEL_FINISH})'].join('\n'),{console});
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const graft={x:.55,z:0,yaw:-Math.PI/2},iap={x:-.55,z:0,yaw:Math.PI/2};
 const bounds=(center,r)=>[V(r,0,0),V(-r,0,0),V(0,r,0),V(0,-r,0),V(0,0,r),V(0,0,-r)].map(p=>p.add(center));
@@ -49,4 +49,28 @@ test('confetti is emitted only during the victory, for either fighter, and clear
  }
  s.phase='over';fx.update(s);assert.equal(fx.mesh.visible,false);
  s.phase='fight';s.finish=null;fx.update(s);assert.equal(fx.mesh.visible,false);
+});
+
+test('both winners get a distinct face-first camera cut and a slow 24-degree orbit',()=>{
+ for(const winner of ['iap','graft'])for(const aspect of [9/16,16/9]){
+  const {c,t}=setup(aspect),hero=winner==='iap'?iap:graft;
+  const shot=createWinnerShot(THREE,c,t,hero,winner,aspect);
+  const first=sampleWinnerShot(THREE,shot,DUEL_FINISH.celebrate,aspect);
+  const last=sampleWinnerShot(THREE,shot,DUEL_FINISH.end,aspect);
+  const center=V(hero.x,0,hero.z),dir=first.position.clone().sub(center);dir.y=0;dir.normalize();
+  assert(dir.dot(V(Math.sin(first.yaw),0,Math.cos(first.yaw)))>.999);
+  assert(first.position.distanceTo(center)<c.position.distanceTo(center));
+  assert(Math.abs(Math.abs(last.az-first.az)-24*Math.PI/180)<1e-8);
+  assert(Math.abs(last.yaw+last.lookYaw-last.az)<1e-10,'head points at lens');
+  const width=winner==='iap'?.40:.96,height=winner==='iap'?.57:1.0;
+  for(let a=DUEL_FINISH.celebrate;a<=DUEL_FINISH.end;a+=12){
+   const f=sampleWinnerShot(THREE,shot,a,aspect);
+   c.position.copy(f.position);c.lookAt(f.target);c.fov=f.fov;c.updateProjectionMatrix();c.updateMatrixWorld(true);
+   const side=V(Math.cos(f.az),0,-Math.sin(f.az));
+   for(const x of [-width,width])for(const y of [-height,height]){
+    const p=f.target.clone().addScaledVector(side,x).add(V(0,y,0)).project(c);
+    assert(Math.abs(p.x)<1&&Math.abs(p.y)<1, winner+' camera framing '+aspect);
+   }
+  }
+ }
 });

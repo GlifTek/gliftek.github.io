@@ -67,6 +67,47 @@ function sampleGraftKOShot(THREE, plan, age, points, aspect){
  const fov=mix(plan.initialFov,fitted,e(age/18));
  return {position:pos,target,fov};
 }
+// Dedicated hard cut to a face-first winner portrait for BOTH fighters.
+ // The angular travel is just 24 degrees over the entire 6.6-second celebration.
+function createWinnerShot(THREE,camera,target,hero,winner,aspect){
+ const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+ const pivot=V(hero.x,0,hero.z),from=camera.position.clone(),look=target.clone();
+ const large=winner==='graft',radius=large?2.88:1.53;
+ const direction=from.clone().sub(pivot);
+ const start=Math.atan2(direction.x,direction.z);
+ const sweep=24*Math.PI/180;
+ // Keep the camera in the dojo; choose the nearest viable opening angle
+ // and the orbit direction with the most clearance along the whole arc.
+ let best=null;
+ for(const offset of [0,-.20,.20,-.40,.40,-.75,.75,-1.2,1.2,Math.PI]){
+  const az=start+offset;
+  for(const sign of [1,-1]){
+   let penalty=0;
+   for(let j=0;j<=4;j++){
+    const a=az+sign*sweep*j/4,x=pivot.x+radius*Math.sin(a),z=pivot.z+radius*Math.cos(a);
+    penalty+=Math.max(0,Math.abs(x)-5.15)+Math.max(0,Math.abs(z)-5.15);
+   }
+   const score=penalty*10+Math.abs(offset)+ (sign===1?0:.001);
+   if(!best||score<best.score)best={az,sign,score};
+  }
+ }
+ return {pivot,from,look,initialFov:camera.fov,large,radius,az:best.az,sweep:sweep*best.sign,winner};
+}
+function sampleWinnerShot(THREE,plan,age,aspect){
+ const elapsed=Math.max(0,Math.min(1,(age-DUEL_FINISH.celebrate)/(DUEL_FINISH.end-DUEL_FINISH.celebrate)));
+ const turn=plan.sweep*elapsed,az=plan.az+turn;
+ const position=plan.pivot.clone().add(new THREE.Vector3(Math.sin(az)*plan.radius,plan.large?1.98:.96,Math.cos(az)*plan.radius));
+ const target=plan.pivot.clone().add(new THREE.Vector3(0,plan.large?1.83:.77,0));
+ // Upper-body portrait: room for the antenna/Scion, raised hands and jump.
+ // Fit the horizontal silhouette on narrow phones without cutting off faces.
+ const halfHeight=plan.large?1.00:.57,halfWidth=plan.large?.96:.40;
+ const tangent=Math.max(halfHeight/plan.radius,halfWidth/Math.max(.32,aspect)/plan.radius);
+ const fov=Math.max(34,Math.min(95,2*Math.atan(tangent)*180/Math.PI+3));
+ // Start squarely facing the lens. The body follows approximately half the
+ // orbit, and the head independently tracks the remaining angle.
+ const yaw=plan.az+turn*.55,lookYaw=turn*.45;
+ return {position,target,fov,yaw,lookYaw,az,elapsed};
+}
 function createVictoryConfetti(THREE,scene){
  const palette=[0xffcb4e,0xff7164,0x4ed2ff,0x94e377,0xeb9aff,0xfff3bc,0x4d82e7];
  const count=216,geo=new THREE.PlaneGeometry(1,1),mat=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,toneMapped:false});

@@ -99,3 +99,11 @@ test('Victory lasts exactly three times the original 132-tick celebration',()=>{
  assert.equal(api.DUEL_FINISH.end-api.DUEL_FINISH.celebrate,396);
  step(e,395);assert.equal(e.state.phase,'knockout');step(e,1);assert.equal(e.state.phase,'over');
 });
+
+test('anticipation holds the wide-open jaw an additional half second in the client and server engines',()=>{
+ assert.equal(api.DUEL_AMBUSH.anticipate,90);assert.equal(server.DUEL_AMBUSH.anticipate,90);
+ const e=start();e.attack('iap','ambush');until(e,s=>s.ambush?.stage==='anticipate');
+ step(e,89);assert.equal(e.state.ambush.stage,'anticipate');assert.equal(e.state.players.graft.hp,100);
+ assert.equal(api.duelAmbushChomp(e.state.ambush).jaw,1);
+ step(e,1);assert.equal(e.state.ambush.stage,'bite');
+});
