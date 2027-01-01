@@ -81,8 +81,9 @@ function createBloomTentacles(THREE,scene){
   const mesh=new THREE.Mesh(geom,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72,side:THREE.DoubleSide}));mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;group.add(mesh);roots.push(mesh);
  }
  function update(s){
-  const b=s?.bloom,p=s?.players?.iap,g=s?.players?.graft;
-  if(!p||!g||s.finish){group.visible=false;return}
+  const f=s?.finish,held=f?.bloomRelease;
+  const b=s?.bloom||(held&&f.age<34?{...held,stageTick:f.age,pressure:held.fromPressure*(1-graftEase(f.age/34))}:null),p=s?.players?.iap,g=s?.players?.graft;
+  if(!p||!g||f&&!b){group.visible=false;return}
   const prep=g.move==='bloom'&&!b&&g.moveTick>=49&&g.moveTick<67&&Math.hypot(p.x-g.x,p.z-g.z)<=2.2;
   if(!b&&!prep){group.visible=false;return}
   group.visible=true;

@@ -1344,6 +1344,7 @@ function vRenderFinishIAP(p,s){
  if(ko){
   const m=duelKOPose(f.age);
   ambushRig.render(poseNow,{stage:'ko',stageTick:f.age},m,t);
+  if(f.bloomRelease&&f.age<DUEL_BLOOM.release){const b={...f.bloomRelease,stageTick:f.age,pressure:f.bloomRelease.fromPressure*(1-graftEase(f.age/DUEL_BLOOM.release))},v=bloomVisual(b);inflateIAPForBloom(poseNow,GD,v.pressure,v.wrap,v.time);}
   worldRoot.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(GV(GD.z,0,-GD.x),m.pitch));
   worldRoot.position.addScaledVector(GV(Math.sin(p.yaw),0,Math.cos(p.yaw)),-.52*m.launch);
   worldRoot.position.y+=.72*m.height-vIAPFloor(poseNow)+.008;
@@ -1374,7 +1375,9 @@ function vRenderFinishIAP(p,s){
  setGeo(geom,poseNow);contactShadow.position.set(worldRoot.position.x,.006,worldRoot.position.z);contactShadow.material.opacity=.62*Math.exp(-worldRoot.position.y*1.4);
 }
 function vRenderIAP(p,s){
- if(s.finish){vRenderFinishIAP(p,s);return}
+ // The survivor uses normal attack playback (including blades, arc and hand
+ // poses) until the move naturally returns to breathing idle.
+ if(s.finish&&(s.finish.defeated.iap||s.finish.age>=DUEL_FINISH.celebrate||s.finish.escape&&s.finish.age<DUEL_AMBUSH.release)){vRenderFinishIAP(p,s);return}
  vFlashFighter('iap',0);
  if(p.move==='ambush'&&s.ambush&&ambushRig){vRenderAmbushIAP(p,s);return}
  if(s.bloom){
@@ -1401,7 +1404,7 @@ function vRenderIAP(p,s){
   updateBlades(t);updateArc(t);updateTitanWhoosh(t);
  }else{
   action=null;bladeGroup.visible=false;setArcVisible(false);setWhooshVisible(false);
-  sample(clipData.idle,(s.tick/60)%clipData.idle.duration,poseNow);
+  sample(clipData.idle,((s.finish?s.finish.idleTick||0:s.tick)/60)%clipData.idle.duration,poseNow);
   const stride=Math.min(1,Math.hypot(p.vx,p.vz)/1.2),guard=p.guard?.035:0;
   // A grounded, upper-body recoil; the feet and target's world position stay fixed.
   const recoil=p.stun?Math.max(Math.sin(Math.PI*clamp(p.stun/28,0,1)),p.flash/12):0;
@@ -1425,6 +1428,7 @@ function vRenderGraft(p,s,dt){
  if(s.finish){
   const f=s.finish;
   if(f.defeated.graft){
+   graftAction=null;
    const m=duelKOPose(f.age);
    graftFinish={defeated:true,pose:m};graftIdle=f.age/60-dt;graftRecoil=0;versusGraftStep=0;
    graftRoot.rotation.x=m.pitch;
@@ -1440,7 +1444,8 @@ function vRenderGraft(p,s,dt){
    vFlashFighter('graft',m.flash);
   }else{
    const win=s.winner==='graft'&&f.age>=DUEL_FINISH.celebrate;
-   graftIdle=win?(f.age-DUEL_FINISH.celebrate)/60-dt:0;
+   graftRecoil=0;versusGraftStep=0;
+   if(win){graftAction=null;graftIdle=(f.age-DUEL_FINISH.celebrate)/60-dt;}
    if(win){if(victoryFrame)graftRoot.rotation.y=victoryFrame.yaw;graftFinish={winner:true,time:(f.age-DUEL_FINISH.celebrate)/60,lookYaw:victoryFrame?.lookYaw||0,audioTime:typeof graftTauntAudioStart!=='undefined'&&graftTauntAudioStart!==null&&audioCtx?audioCtx.currentTime-graftTauntAudioStart:null};}
    gPose(dt);vFlashFighter('graft',0);
   }
@@ -1477,6 +1482,17 @@ function graftKOFramePoints(){
  for(const l of R.legs){add(bone(l.knee),.21);add(bone(l.ankle),.16)}
  const iapCenter=worldRoot.position.clone().add(GV(0,.55,0));
  add(iapCenter,.51,heroBounds);add(worldRoot.position.clone().add(GV(0,.88,0)),.30,heroBounds);
+ // A finishing kick or uppercut can extend beyond the standing rig's
+ // usual framing. Fit the current animated mesh while that move plays.
+ if(action&&poseNow){
+  const lo=GV(Infinity,Infinity,Infinity),hi=GV(-Infinity,-Infinity,-Infinity);
+  for(let i=0;i<poseNow.length;i+=3){
+   lo.x=Math.min(lo.x,poseNow[i]);lo.y=Math.min(lo.y,poseNow[i+1]);lo.z=Math.min(lo.z,poseNow[i+2]);
+   hi.x=Math.max(hi.x,poseNow[i]);hi.y=Math.max(hi.y,poseNow[i+1]);hi.z=Math.max(hi.z,poseNow[i+2]);
+  }
+  worldRoot.updateMatrixWorld(true);
+  for(const x of [lo.x,hi.x])for(const y of [lo.y,hi.y])for(const z of [lo.z,hi.z])heroBounds.push(worldRoot.localToWorld(GV(x,y,z)));
+ }
  bounds.push(...heroBounds);
  return {graftCenter,iapCenter,bounds,heroBounds};
 }
@@ -1556,7 +1572,7 @@ function vHUD(s){
   if(a&&id==='iap')state=({run:'SCION AMBUSH · RUN',climb:'CLIMBING TO SCION',anticipate:'AH! · READY TO BITE',bite:'CHOMPING · '+a.bites,release:'DISMOUNT',counter:'THROWN OFF'})[a.stage]||state;
   if(a&&id==='graft')state=a.stage==='counter'?'GUARD COUNTER':['climb','anticipate','bite'].includes(a.stage)?'GRABBED · GUARD TO ESCAPE':state;
   if(s.bloom)state=s.bloom.stage==='release'?(s.bloom.escaped?'GUARD ESCAPE':'RELEASING'):id==='iap'?'SQUEEZED · GUARD TO ESCAPE':'FULL BLOOM · HOLD TO SQUEEZE';
-  if(s.finish)state=s.finish.defeated[id]?(s.finish.age>=DUEL_FINISH.land?'KNOCKED OUT':'K.O. · AIRBORNE'):s.winner===id?(s.finish.age>=DUEL_FINISH.celebrate?'VICTORY':'READY'):'READY';
+  if(s.finish)state=s.finish.defeated[id]?(s.finish.age>=DUEL_FINISH.land?'KNOCKED OUT':'K.O. · AIRBORNE'):s.winner===id?(s.finish.age>=DUEL_FINISH.celebrate?'VICTORY':p.move?duelMoveName(id,p.move):'READY'):'READY';
   $('move-'+id).textContent=duelMode==='practice'?(id===duelOwn?'YOU · ':'TARGET · ')+state:state;
  }
  $('match-clock').textContent=duelMode==='practice'?'∞':Math.ceil(s.remaining/60);
@@ -1620,7 +1636,7 @@ function updateVersus(dt){
    impactFx(e.move==='ambush'?stemContact():new THREE.Vector3(e.x,.91,e.z),e.move==='beam'?'beam':e.blocked?'wood':e.move==='slam'?'slam':'wood');gSound(e.blocked?'wood':e.move);
   }else if(e.type==='ambush'&&e.stage==='anticipate'&&s.ambush?.stage==='anticipate')playBattleVoice('ambushAh');
   else if(e.type==='knockout'&&s.finish&&s.finish.age<45){
-   if(fxSound){try{fxSound.stop()}catch{}fxSound=null}
+   if(fxSound&&!(s.winner==='iap'&&s.players.iap.move)){try{fxSound.stop()}catch{}fxSound=null}
    playBattleVoice(e.defeated.graft?'graftCry':'ambushAh',e.defeated.graft?1:.82);
   }else if(e.type==='land'&&s.finish&&s.finish.age<DUEL_FINISH.land+30){
    const who=e.defeated.graft?graftRoot:worldRoot;impactFx(new THREE.Vector3(who.position.x,.035,who.position.z),'slam');gSound('slam');

@@ -1,10 +1,11 @@
 // Shared, serializable 60 Hz combat simulation. This is a provisional ruleset:
 // damage, hit windows, ranges and movement values can all be replaced later.
-const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=7;
+const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=8;
 // Each beat is authoritative, shared by local practice and the network simulation.
 const DUEL_AMBUSH={climb:102,anticipate:90,bitePeriod:34,biteContact:19,release:40,counter:56};
 const DUEL_BLOOM={minimum:24,pulse:42,release:34,inflate:180};
 const DUEL_FINISH={hover:88,land:120,celebrate:150,end:546};
+const DUEL_KO_SETTLED=DUEL_FINISH.land+18,DUEL_KO_IDLE=12;
 const DUEL_MOVES={
  iap:{
   beam:    {duration:4.0,hit:[.98,2.71],range:2.65,cone:.49,damage:22,stun:.38,knock:.25},
@@ -58,7 +59,8 @@ function createDuelEngine({practiceFighter=null}={}){
  function clearMoves(){for(const p of Object.values(S.players)){p.move=null;p.moveTick=0;p.guard=false;p.vx=p.vz=0;p.stun=0}}
  function over(w){S.phase='over';S.winner=w;S.ambush=null;S.bloom=null;clearMoves();pushEvent({type:'over',winner:w})}
  function beginKO(w){
-  const a=S.ambush,p=S.players.iap,g=S.players.graft;
+  const a=S.ambush,b=S.bloom,p=S.players.iap,g=S.players.graft;
+  const hero=w==='draw'?null:S.players[w];
   let escape=null;
   if(a){
    // The lethal chomp launches GRAFT immediately. IAP leaps clear simultaneously.
@@ -70,12 +72,36 @@ function createDuelEngine({practiceFighter=null}={}){
    escape={x:p.x,z:p.z,yaw:a.yaw,toX:duelLimit(dest.x,-2.25,2.25),toZ:duelLimit(dest.z,-1.65,1.65)};
    p.x=escape.toX;p.z=escape.toZ;
   }
-  S.phase='knockout';S.winner=w;S.finish={age:0,defeated:{iap:p.hp<=0,graft:g.hp<=0},escape};
-  S.ambush=null;S.bloom=null;commands.iap=commands.graft=null;clearMoves();
+  // Keep the winner's exact move ID, clock and facing; the other fighter
+  // immediately leaves their move for the KO pose. Inputs and damage stop.
+  // A held special releases instead of carrying on attacking a defeated foe.
+  if(hero&&b&&hero.move==='bloom')hero.moveTick=Math.round(1.35*DUEL_HZ);
+  const bloomRelease=b&&w==='graft'?{...b,stage:'release',stageTick:0,fromPressure:b.pressure}:null;
+  for(const q of [p,g]){
+   if(q!==hero||q.move==='ambush'){q.move=null;q.moveTick=0;q.hit=false}
+   q.guard=false;q.vx=q.vz=0;q.stun=0;
+  }
+  S.phase='knockout';S.winner=w;S.finish={age:0,idleTick:0,defeated:{iap:p.hp<=0,graft:g.hp<=0},escape,bloomRelease};
+  S.ambush=null;S.bloom=null;commands.iap=commands.graft=null;
   pushEvent({type:'knockout',winner:w,defeated:S.finish.defeated});
  }
  function finishStep(){
-  const f=S.finish;f.age++;
+  const f=S.finish,hero=S.winner==='draw'?null:S.players[S.winner];
+  if(hero?.move){
+   const d=DUEL_MOVES[hero.id][hero.move],n=hero.moveTick++;
+   if(d.dash){
+    const a=duelEase((n/DUEL_HZ-d.hit[0]*.55)/(d.hit[1]-d.hit[0]*.55));
+    const b=duelEase((hero.moveTick/DUEL_HZ-d.hit[0]*.55)/(d.hit[1]-d.hit[0]*.55));
+    hero.x=duelLimit(hero.x+Math.sin(hero.yaw)*d.dash*(b-a),-2.25,2.25);
+    hero.z=duelLimit(hero.z+Math.cos(hero.yaw)*d.dash*(b-a),-1.65,1.65);
+   }
+   if(hero.moveTick>=Math.ceil(d.duration*DUEL_HZ)){hero.move=null;hero.moveTick=0;hero.hit=false;}
+  }else if(hero&&(!f.escape||f.age>=DUEL_AMBUSH.release))f.idleTick++;
+  // The loser launches and lands on the original KO clock. If necessary,
+  // hold that settled floor pose until the survivor finishes and breathes
+  // in idle. Victory, confetti and rematch retain their full original timing.
+  if(hero&&f.age===DUEL_KO_SETTLED&&(hero.move||f.idleTick<DUEL_KO_IDLE))return S;
+  f.age++;
   if(f.age===DUEL_FINISH.land)pushEvent({type:'land',defeated:f.defeated});
   if(f.age===DUEL_FINISH.celebrate)pushEvent({type:'victory',winner:S.winner});
   if(f.age>=DUEL_FINISH.end)over(S.winner);
@@ -298,7 +324,7 @@ function validateDuelSnapshot(s){
  if(s?.bloom&&(!['hold','release'].includes(s.bloom.stage)||!['stageTick','heldTicks','pressure','fromPressure'].every(k=>Number.isFinite(s.bloom[k]))||s.bloom.pressure<0||s.bloom.pressure>1))return false;
  if(s?.ambush&&(!['run','climb','anticipate','bite','release','counter'].includes(s.ambush.stage)||!['stageTick','runTicks','yaw','lift','vault','bites','fromLift'].every(k=>Number.isFinite(s.ambush[k]))))return false;
  if(!s||s.v!==DUEL_VER||!Number.isInteger(s.round)||s.round<1||!Number.isInteger(s.tick)||s.tick<0||!['countdown','fight','knockout','over'].includes(s.phase)||!Number.isFinite(s.remaining)||s.remaining<0||s.remaining>5400||!Array.isArray(s.events)||s.events.length>12)return false;
- if(s.finish&&(!Number.isFinite(s.finish.age)||s.finish.age<0||s.finish.age>DUEL_FINISH.end||typeof s.finish.defeated?.iap!=='boolean'||typeof s.finish.defeated?.graft!=='boolean'))return false;
+ if(s.finish&&(!Number.isFinite(s.finish.age)||s.finish.age<0||s.finish.age>DUEL_FINISH.end||typeof s.finish.defeated?.iap!=='boolean'||typeof s.finish.defeated?.graft!=='boolean'||!Number.isFinite(s.finish.idleTick)||s.finish.idleTick<0||s.finish.idleTick>DUEL_FINISH.end))return false;
  if(s.phase==='knockout'&&!s.finish)return false;
  return ['iap','graft'].every(id=>{const p=s.players?.[id];return p?.id===id&&['x','z','yaw','hp','vx','vz','moveTick','moveId','stun','flash','step'].every(k=>Number.isFinite(p[k]))&&Math.abs(p.x)<3&&Math.abs(p.z)<3&&p.hp>=0&&p.hp<=100&&(!p.move||Object.hasOwn(DUEL_MOVES[id],p.move))});
 }
@@ -308,7 +334,7 @@ function interpolateDuel(a,b,t){
  if(f>=.999)return b;
  const mix=(p,q)=>p+(q-p)*f;
  if(a.bloom&&b.bloom&&a.bloom.stage===b.bloom.stage)s.bloom={...a.bloom,stageTick:mix(a.bloom.stageTick,b.bloom.stageTick),heldTicks:mix(a.bloom.heldTicks,b.bloom.heldTicks),pressure:mix(a.bloom.pressure,b.bloom.pressure)};
- if(a.finish&&b.finish)s.finish={...a.finish,age:mix(a.finish.age,b.finish.age)};
+ if(a.finish&&b.finish)s.finish={...a.finish,age:mix(a.finish.age,b.finish.age),idleTick:mix(a.finish.idleTick||0,b.finish.idleTick||0)};
  if(a.ambush&&b.ambush&&a.ambush.stage===b.ambush.stage)s.ambush={...a.ambush,stageTick:mix(a.ambush.stageTick,b.ambush.stageTick),lift:mix(a.ambush.lift,b.ambush.lift),vault:mix(a.ambush.vault,b.ambush.vault)};
  for(const id of ['iap','graft']){
   const p=a.players[id],q=b.players[id],r={...p};r.x=mix(p.x,q.x);r.z=mix(p.z,q.z);r.vx=mix(p.vx,q.vx);r.vz=mix(p.vz,q.vz);r.step=mix(p.step,q.step);r.yaw=p.yaw+Math.atan2(Math.sin(q.yaw-p.yaw),Math.cos(q.yaw-p.yaw))*f;

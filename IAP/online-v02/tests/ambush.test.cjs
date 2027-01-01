@@ -95,7 +95,7 @@ test('server/client finish phase and event stream match through both fighters’
 
 test('Victory lasts exactly three times the original 132-tick celebration',()=>{
  const e=start(); e.state.players.graft.hp=5; e.attack('iap','kick'); until(e,s=>s.phase==='knockout');
- step(e,api.DUEL_FINISH.celebrate);assert.equal(e.state.phase,'knockout');
+ until(e,s=>s.finish.age===api.DUEL_FINISH.celebrate);assert.equal(e.state.phase,'knockout');
  assert.equal(api.DUEL_FINISH.end-api.DUEL_FINISH.celebrate,396);
  step(e,395);assert.equal(e.state.phase,'knockout');step(e,1);assert.equal(e.state.phase,'over');
 });
