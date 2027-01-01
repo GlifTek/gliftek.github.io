@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'../scripts/combat.js'),'utf8');
-const api=vm.runInNewContext(src+'\n;({createDuelEngine,DUEL_MOVES,DUEL_VER,validateDuelSnapshot,interpolateDuel})');
+const api=vm.runInNewContext(src+'\n;({createDuelEngine,DUEL_MOVES,DUEL_VER,validateDuelSnapshot,interpolateDuel,DUEL_AMBUSH,DUEL_FINISH,duelKOPose,duelAmbushChomp})');
 const server=require('../server/engine.cjs');
 const step=(e,n)=>{for(let i=0;i<n;i++)e.step()};
 const until=(e,pred,max=900)=>{for(let i=0;i<max;i++){if(pred(e.state))return;e.step()}throw Error('Expected state not reached')};
@@ -24,11 +24,25 @@ test('hold bites repeatedly; release stops damage and dismounts',()=>{
  e.setInput('iap',{});until(e,s=>s.ambush?.stage==='release');const hp=g.hp;
  until(e,s=>!s.ambush);step(e,100);assert.equal(g.hp,hp);
 });
-test('holding is bounded to seven bites and 30 damage',()=>{
+test('holding continues beyond seven bites to knockout without another attack command',()=>{
  const e=start();e.setInput('iap',{special:true});assert(e.attack('iap','ambush'));
- until(e,s=>s.ambush?.stage==='release');
- assert.equal(e.state.ambush.bites,7);assert.equal(e.state.players.graft.hp,70);
- until(e,s=>!s.ambush);
+ until(e,s=>s.ambush?.bites===9);
+ assert.equal(e.state.players.graft.hp,62);
+ until(e,s=>s.phase==='knockout',1400);assert.equal(e.state.players.graft.hp,0);
+ assert.equal(e.state.winner,'iap');assert.equal(e.state.finish.defeated.graft,true);
+});
+test('climb reaches the stem, pauses with open jaw before any damage, then contacts on the hop',()=>{
+ const e=start(),g=e.state.players.graft;e.setInput('iap',{special:true});e.attack('iap','ambush');
+ until(e,s=>s.ambush?.stage==='anticipate');assert.equal(e.state.ambush.lift,1);
+ step(e,api.DUEL_AMBUSH.anticipate-3);assert.equal(g.hp,100);
+ assert.equal(api.duelAmbushChomp(e.state.ambush).jaw,1);
+ until(e,s=>s.ambush?.stage==='bite');step(e,10);assert.equal(api.duelAmbushChomp(e.state.ambush).hop,1);assert.equal(g.hp,100);
+ step(e,api.DUEL_AMBUSH.biteContact-10);assert.equal(g.hp,94);
+ assert.equal(api.duelAmbushChomp(e.state.ambush).hop,0);assert.equal(api.duelAmbushChomp(e.state.ambush).jaw,0);
+});
+test('guard also interrupts the wide-jaw anticipation',()=>{
+ const e=start();e.setInput('iap',{special:true});e.attack('iap','ambush');until(e,s=>s.ambush?.stage==='anticipate');
+ assert(e.counterPractice());until(e,s=>s.ambush?.stage==='counter');assert.equal(e.state.players.graft.hp,100);
 });
 test('practice GRAFT Guard counter works when attached and throws IAP back',()=>{
  const e=start();e.setInput('iap',{special:true});assert(e.attack('iap','ambush'));
@@ -45,10 +59,17 @@ test('the actual GRAFT player can use normal Guard to counter in versus',()=>{
  until(e,s=>s.ambush?.stage==='counter');assert.equal(e.state.players.graft.hp,100);
  until(e,s=>!s.ambush);assert.equal(e.state.players.iap.move,null);
 });
-test('a knockout completes the dismount before ending the round',()=>{
+test('a lethal chomp immediately launches the knockout and IAP leaps clear',()=>{
  const e=start();e.state.players.graft.hp=5;assert(e.attack('iap','ambush'));
- until(e,s=>s.ambush?.stage==='release');assert.equal(e.state.phase,'fight');
- until(e,s=>s.phase==='over');assert.equal(e.state.winner,'iap');assert.equal(e.state.ambush,null);
+ until(e,s=>s.phase==='knockout');assert.equal(e.state.finish.age,0);
+ assert.equal(e.state.winner,'iap');assert.equal(e.state.ambush,null);assert(e.state.finish.escape);
+ assert.equal(e.attack('iap','ambush'),false);assert.equal(e.counterPractice(),false);
+ step(e,api.DUEL_FINISH.land);assert(e.state.events.some(e=>e.type==='land'));assert.equal(e.state.phase,'knockout');
+ step(e,api.DUEL_FINISH.celebrate-api.DUEL_FINISH.land);assert(e.state.events.some(e=>e.type==='victory'));
+ until(e,s=>s.phase==='over');assert.equal(e.state.finish.age,api.DUEL_FINISH.end);
+ assert.equal(api.duelKOPose(42).height,api.duelKOPose(80).height);
+ assert.equal(api.duelKOPose(api.DUEL_FINISH.end).height,0);
+ assert.equal(api.duelKOPose(api.DUEL_FINISH.end).pitch,-Math.PI/2);
 });
 test('new round removes latch and queued hold/counter',()=>{
  const e=start();e.setInput('iap',{special:true});e.attack('iap','ambush');until(e,s=>s.ambush?.stage==='bite');
@@ -57,8 +78,17 @@ test('new round removes latch and queued hold/counter',()=>{
 test('browser and server engines agree on every synchronized step',()=>{
  assert.equal(api.DUEL_VER,server.DUEL_VER);
  const a=api.createDuelEngine(),b=server.createDuelEngine();for(const e of [a,b]){step(e,180);e.setInput('iap',{special:true});e.attack('iap','ambush')}
- for(let i=0;i<500;i++){
+ for(let i=0;i<650;i++){
   if(i===175)for(const e of [a,b])e.setInput('graft',{guard:true});
   a.step();b.step();assert.equal(JSON.stringify(a.state),JSON.stringify(b.state));assert(api.validateDuelSnapshot(a.snapshot()));
+ }
+});
+
+test('server/client finish phase and event stream match through both fighters’ KO',()=>{
+ for(const fighter of ['iap','graft']){
+  const a=api.createDuelEngine({practiceFighter:fighter}),b=server.createDuelEngine({practiceFighter:fighter});
+  for(const e of [a,b]){step(e,180);e.state.players[fighter==='iap'?'graft':'iap'].hp=5;e.attack(fighter,fighter==='iap'?'kick':'twig')}
+  for(let i=0;i<400;i++){a.step();b.step();assert.equal(JSON.stringify(a.state),JSON.stringify(b.state));assert(api.validateDuelSnapshot(a.snapshot()))}
+  assert.equal(a.state.phase,'over');assert.equal(a.state.winner,fighter);
  }
 });

@@ -61,6 +61,9 @@ for (const own of ['iap', 'graft']) {
       assert.equal(e.attack(own, shortMove), true);
       tick(e, Math.ceil(DUEL_MOVES[own][shortMove].duration * DUEL_HZ) + 30);
     }
+    assert.equal(e.state.phase, 'knockout');
+    assert.equal(e.attack(own, shortMove), false);
+    tick(e, 5 * DUEL_HZ);
     assert.equal(e.state.phase, 'over');
     assert.equal(e.state.winner, own);
     assert.equal(e.state.players[target].hp, 0);
@@ -83,3 +86,4 @@ test('normal versus still permits both players and decrements its timer', () => 
   assert.equal(e.state.players.graft.move, 'thorn');
   assert.equal(e.state.remaining, 90 * DUEL_HZ - 1);
 });
+

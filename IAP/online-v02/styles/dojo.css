@@ -179,3 +179,6 @@ body[data-fighter="graft"] .brand-mark{font-size:19px;letter-spacing:-.07em;padd
 .vambush.vheld{background:#cca25f!important;color:#231609!important}
 @media(orientation:portrait){.vmove.vambush{grid-column:span 2}.vtitle-tools{gap:4px}.vcounter{font-size:9px;padding:4px 6px}}
 
+
+/* Finish banner uses the HUD, leaving the airborne and floor poses visible. */
+#match-phase.vfinish{font-size:clamp(28px,6vw,58px);margin-top:6px;letter-spacing:-.025em;pointer-events:none}

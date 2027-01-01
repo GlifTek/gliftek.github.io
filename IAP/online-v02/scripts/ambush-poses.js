@@ -1,4 +1,4 @@
-// IAP Scion Ambush — original geometry, procedural skeletal blockout.
+// IAP Scion Ambush — original geometry, length-preserving climb, chomp and knockout choreography.
 // All coordinates are in the original cached pose's anatomical frame:
 // x = side, y = up, z = forward. Existing attacks retain their baked meshes.
 function createIAPAmbushRig(THREE, idle, beam, geo, facing){
@@ -96,7 +96,7 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
  }
  const transforms=Array.from({length:14},()=>new THREE.Matrix4());
  const torsoPivot=V(-.025,.36,.13),headPivot=V(-.007,.82,.155),mouth=V(.001,.794,.302);
- const unit=V(1,1,1), lastHeadOffset=V();
+ const unit=V(1,1,1);
  function pivotMatrix(p,q,shift=V()){
   return new THREE.Matrix4().compose(p.clone().add(shift).sub(p.clone().applyQuaternion(q)),q,unit);
  }
@@ -116,56 +116,60 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   if(c.arm)transforms[c.id+2].copy(transforms[c.id+1]);
   else{const q=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),footPitch);transforms[c.id+2].compose(dd.clone().sub(d.clone().applyQuaternion(q)),q,unit)}
  }
- function render(out, aState, mouthGoal, time){
+ function render(out, aState, motion={}, time=0){
   const stage=aState.stage,t=aState.stageTick/60;
-  const climb=stage==='climb',bite=stage==='bite',run=stage==='run',counter=stage==='counter',leaving=stage==='release'||counter;
-  const progress=climb?cap(t):bite?1:leaving?1-cap(aState.stageTick/(counter?56:40)):0;
-  const stride=Math.sin(t*18),alt=Math.sin(t*14);
-  const hold=climb?ease(progress):bite?1:leaving?ease(progress)*aState.fromLift:0;
+  const climb=stage==='climb',anticipate=stage==='anticipate',bite=stage==='bite',run=stage==='run',counter=stage==='counter',leaving=stage==='release'||counter,ko=stage==='ko',win=stage==='victory';
+  const progress=climb?cap(aState.stageTick/(aState.climbTicks||102)):anticipate||bite?1:leaving?1-cap(aState.stageTick/(counter?56:40)):0;
+  const stride=Math.sin(t*18),hold=climb?ease(progress):anticipate||bite?1:leaving?ease(progress)*aState.fromLift:0;
   const runBlend=run?ease(t/.12)*(1-ease((t-(aState.runTicks/60-.15))/.15)):0;
-  const climbBlend=climb?ease(progress*4):bite?1:leaving?ease(progress):0;
-  const pitch=.17*runBlend+.65*climbBlend-(counter?.13:0)*(1-progress);
+  const climbBlend=climb?ease(progress*2.8):anticipate||bite?1:leaving?ease(progress)*Math.min(1,(aState.fromLift||0)*2):0;
+  const hop=motion.hop||0,wind=motion.wind||0,contact=motion.contact||0,arch=motion.arch||0,land=motion.land||0;
+  const victory=win?ease(t/.33):0,pump=win?.5+.5*Math.sin(t*7.6):0;
+  // Bend the whole torso toward the stalk. The head shares its torso parent;
+  // it can rotate at the neck, but is never translated or scaled to reach.
+  const pitch=.15*runBlend+(.88-.18*wind+.07*contact)*climbBlend-(counter?.13:0)*(1-progress)-.42*arch-.10*land+.10*victory*pump;
   const torsoQ=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),pitch);
-  transforms[0].copy(pivotMatrix(torsoPivot,torsoQ,V(0,-.025*climbBlend,.018*climbBlend)));
-  // Deliberate alternating hand-over-hand pulls; all four limbs tuck in for the latch.
+  transforms[0].copy(pivotMatrix(torsoPivot,torsoQ,V(0,-.022*climbBlend-.025*victory*pump,.012*climbBlend)));
+  const inTorso=p=>p.applyMatrix4(transforms[0]);
   for(const c of chains){
    const [, ,end]=c.j,sign=c.front?1:-1;
    let goal=end.clone(),pole=c.pole.clone(),fp=0;
    if(run){
     if(c.arm){goal.z+=sign*.12*stride*runBlend;goal.y+=.055*sign*stride*runBlend}
     else{const hip=c.j[0];goal=V(mix(end.x,sign*.10,runBlend),mix(end.y,.055+.105*Math.max(0,sign*stride),runBlend),mix(end.z,hip.z+.145*sign*stride,runBlend));fp=-.25*sign*stride*runBlend}
-   }else if(climb||bite||leaving){
-    const step=climb?Math.sin(t*17+sign*Math.PI*.5)*(1-ease((t-.72)/.28)):0;
+   }else if(climb||anticipate||bite||leaving){
+    // Two distinct reaches in each climbing cycle, followed by both hands
+    // grasping up near the stalk and feet scrambling up the rootstock crown.
+    const step=climb?Math.sin(t*12+sign*Math.PI*.5)*(1-ease((progress-.83)/.17)):0;
+    const grasp=climb?ease(progress*4):climbBlend;
     if(c.arm){
-     const x=c.front?.17:-.22;
-     const g=V(x,.69+.09*step+.055*hold,.365+.035*step);
-     goal.lerp(g,climbBlend);pole.lerp(V(sign*.36,.56,.13),climbBlend);
+     const x=c.front?.125:-.155;
+     const g=inTorso(V(x,.695+.12*Math.max(0,step)+.035*hold+.06*hop,.30+.055*step+.035*hold));
+     goal.lerp(g,grasp);pole.lerp(inTorso(V(sign*.39,.58,.10)),grasp);
     }else{
-     const g=V(sign*.135,.17+.095*Math.max(0,-sign*step)+.05*hold,.22+.05*hold);
-     goal.lerp(g,climbBlend);pole.lerp(V(sign*.26,.22,.19),climbBlend);fp=.72*climbBlend;
+     const g=inTorso(V(sign*.12,.125+.115*Math.max(0,-sign*step)+.07*hold+.07*hop,.20+.06*hold));
+     goal.lerp(g,grasp);pole.lerp(inTorso(V(sign*.27,.24,.28)),grasp);fp=.52*grasp;
     }
-    if(leaving){const tuck=Math.sin(Math.PI*(1-progress))*(counter?.9:.45);goal.y+=tuck*(c.arm?.09:.17);goal.z-=tuck*.07}
+    if(leaving){const tuck=Math.sin(Math.PI*(1-progress))*(counter?.9:.45);goal.y+=tuck*(c.arm?.06:.13);goal.z-=tuck*.045}
+   }else if(ko){
+    const weight=Math.max(arch,land,Math.min(1,(motion.launch||0)*1.4));
+    if(c.arm){
+     const g=inTorso(V(sign*(.20+.13*land),.54+.11*arch-.10*land,.08-.15*arch));goal.lerp(g,weight);pole.lerp(inTorso(V(sign*.35,.48,.05)),weight);
+    }else{
+     const g=inTorso(V(sign*.13,.045+.095*arch,.12-.12*arch));goal.lerp(g,weight);pole.lerp(inTorso(V(sign*.25,.17,.17)),weight);fp=-.22*arch;
+    }
+   }else if(win){
+    if(c.arm){const g=inTorso(V(sign*.23,.79+.09*pump,.15+.02*sign));goal.lerp(g,victory);pole.lerp(inTorso(V(sign*.38,.62,.10)),victory)}
+    else {const g=V(sign*.11,.065+.035*pump,.15);goal.lerp(g,victory)}
    }
    chainPose(c,goal,pole,fp);
   }
-  // Keep the head rigid, rotate it vigorously during the bite, then use the
-  // live Scion stalk contact position instead of an arbitrary global height.
-  const shake=bite?Math.sin(t*24)*.18:0;
-  const headQ=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.37*climbBlend,shake,.06*Math.sin(t*24)*(bite?1:0),'YXZ'));
+  const headPitch=(-.14-.26*wind+.06*contact)*climbBlend-.72*arch-.12*victory;
+  const headQ=new THREE.Quaternion().setFromEuler(new THREE.Euler(headPitch,.025*Math.sin(t*22)*contact,.025*Math.sin(t*18)*contact,'YXZ'));
   transforms[1].copy(transforms[0]).multiply(pivotMatrix(headPivot,headQ));
-  if((climb||bite)&&mouthGoal&&hold>0){
-   const here=mouth.clone().applyMatrix4(transforms[1]);
-   const delta=mouthGoal.clone().sub(here);if(delta.length()>.68)delta.setLength(.68);
-   // Slight lateral pull makes the bite visibly shake, without moving the feet.
-   delta.multiplyScalar(climb?ease((progress-.45)/.55):bite?1:hold);
-   if(bite){delta.x+=.035*Math.sin(t*24);delta.z-=.025*(.5+.5*Math.cos(t*24))}
-   lastHeadOffset.copy(delta);
-   transforms[1].elements[12]+=delta.x;transforms[1].elements[13]+=delta.y;transforms[1].elements[14]+=delta.z;
-  }
-  else if(leaving){const delta=lastHeadOffset.clone().multiplyScalar(ease(progress));transforms[1].elements[12]+=delta.x;transforms[1].elements[13]+=delta.y;transforms[1].elements[14]+=delta.z}
-  else if(run)lastHeadOffset.set(0,0,0);
-  const jawOpen=bite?.10+.48*(.5+.5*Math.cos(t*15)):climb?.40*ease((progress-.65)/.35):0;
+  const jawOpen=anticipate||bite?(motion.jaw||0):climb?.16*ease((progress-.82)/.18):ko?.88*arch:win?.40*victory*(.4+.6*pump):0;
   const fade=run?ease(t/.12):leaving?ease(progress*2):1;
+  const anchor=mouth.clone().applyMatrix4(transforms[1]).lerp(mouth,1-fade);
   // The mesh remains original: weighted bone transforms and retargeted mouth
   // deltas are applied to its existing welded vertices, UVs and materials.
   const E=transforms.map(m=>m.elements);
@@ -178,6 +182,9 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
    X=mix(rest[o],X,fade);Y=mix(rest[o+1],Y,fade);Z=mix(rest[o+2],Z,fade);
    out[o]=X*right.x+Z*fwd.x;out[o+1]=Y;out[o+2]=X*right.z+Z*fwd.z;
   }
+  // Return the rigid mouth reference in model coordinates. The caller places
+  // the ENTIRE character on the stem with this reference, never its neck.
+  return V(anchor.x*right.x+anchor.z*fwd.x,anchor.y,anchor.x*right.z+anchor.z*fwd.z);
  }
  return {render,canonical:p=>V(p.dot(right),p.y,p.dot(fwd))};
 }
