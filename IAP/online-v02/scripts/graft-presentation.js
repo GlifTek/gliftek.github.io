@@ -16,19 +16,64 @@ function sampleGraftTaunt(seconds,audioTime=null){
  const voiced=playing?Math.min(1,.10+1.14*level):0;
  return {fold,bow,close,jaw:Math.min(1,lerp(a[1],b[1])*voiced),round:playing?lerp(a[2],b[2])*.85:0,spread:playing?lerp(a[3],b[3])*.9:0,blink:graftEase((seconds-5.85)/.08)*(1-graftEase((seconds-5.96)/.16))};
 }
-function sampleGraftScionShot(THREE,frame,head,forward,aspect,seconds){
- const k=sampleGraftTaunt(seconds).close;
+// The Scion itself (not the rootstock's head or lower stalk) is the
+// composition subject. Sample the real skinned sculpture, including both
+// branch tips, while keeping the per-frame work inexpensive on phones.
+function graftScionFramingPoints(THREE,mesh){
+ const attr=mesh.geometry.attributes.position;
+ let cache=mesh.userData.scionCameraSamples;
+ if(!cache){
+  const ids=new Set(),min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],lo=[],hi=[];
+  for(let i=0;i<attr.count;i++){
+   const xyz=[attr.getX(i),attr.getY(i),attr.getZ(i)];
+   if(xyz[1]<1.995)continue;
+   if(i%24===0)ids.add(i);
+   for(let j=0;j<3;j++){if(xyz[j]<min[j]){min[j]=xyz[j];lo[j]=i}if(xyz[j]>max[j]){max[j]=xyz[j];hi[j]=i}}
+  }
+  [...lo,...hi].forEach(i=>ids.add(i));
+  const indices=[...ids];cache=mesh.userData.scionCameraSamples={indices,points:indices.map(()=>new THREE.Vector3())};
+ }
+ mesh.updateMatrixWorld(true);
+ cache.indices.forEach((index,i)=>mesh.getVertexPosition(index,cache.points[i]).applyMatrix4(mesh.matrixWorld));
+ return cache.points;
+}
+function sampleGraftScionShot(THREE,frame,head,forward,aspect,seconds,bounds=[]){
+ const k=sampleGraftTaunt(seconds).close,V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
  const dir=forward.clone().normalize(),base=frame.position.clone().sub(frame.target).normalize();
- // Follow the actual stalk face and retain a tiny arc while it talks.
+ // Face the real head, with a slow, small orbit rather than looking at the
+ // rootstock's previous portrait target.
  const az=Math.atan2(base.x,base.z),frontAz=Math.atan2(dir.x,dir.z);
  const offset=Math.atan2(Math.sin(az-frontAz),Math.cos(az-frontAz));
- const angle=frontAz+Math.max(-.25,Math.min(.25,offset))+.11*Math.sin((seconds-2)*.42);
- const radius=aspect<.85?.76:.71;
- const target=head.clone().add(new THREE.Vector3(0,.015,0));
- const pos=target.clone().add(new THREE.Vector3(Math.sin(angle)*radius,.028,Math.cos(angle)*radius));
- const fov=aspect<.85?47:38;
- const wideTarget=frame.target.clone().add(new THREE.Vector3(0,-.32,0)),wideFov=frame.fov+10;
- return {position:frame.position.clone().lerp(pos,k),target:wideTarget.lerp(target,k),fov:wideFov+(fov-wideFov)*k};
+ const angle=frontAz+Math.max(-.19,Math.min(.19,offset))+.085*Math.sin((seconds-2)*.42);
+ const outward=V(Math.sin(angle),.045,Math.cos(angle)).normalize();
+ const right=V(0,1,0).cross(outward).normalize(),up=outward.clone().cross(right).normalize();
+ const ar=Math.max(.30,aspect),fov=aspect<.85?44:40;
+ let target=head.clone().add(V(0,.015,0));
+ let radius=aspect<.85?.76:.71;
+ if(bounds.length){
+  // Center the full face and branching crown in camera-aligned coordinates.
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],d=V();
+  for(const p of bounds){d.copy(p).sub(head);const a=[d.dot(right),d.dot(up),d.dot(outward)];
+   for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],a[j]);hi[j]=Math.max(hi[j],a[j])}}
+  target=head.clone().addScaledVector(right,(lo[0]+hi[0])*.5).addScaledVector(up,(lo[1]+hi[1])*.5).addScaledVector(outward,(lo[2]+hi[2])*.5);
+  // Bias very slightly toward the eyes and mouth without clipping the tips.
+  target.lerp(head,.12);
+  const tan=Math.tan(fov*Math.PI/360);radius=.48;
+  for(const p of bounds){d.copy(p).sub(target);radius=Math.max(radius,d.dot(outward)+Math.max(Math.abs(d.dot(right))/(tan*ar*.82),Math.abs(d.dot(up))/(tan*.80)))}
+  radius+=.025;
+ }
+ const pos=target.clone().addScaledVector(outward,radius);
+ const wideTarget=frame.target.clone().add(V(0,-.22,0)),wideFov=frame.fov+10;
+ const position=frame.position.clone().lerp(pos,k),aim=wideTarget.lerp(target,k);
+ let fittedFov=wideFov+(fov-wideFov)*k;
+ // The transition itself must also keep the moving head inside the frame.
+ if(bounds.length){
+  const axis=aim.clone().sub(position).normalize(),r=axis.clone().cross(V(0,1,0)).normalize(),u=r.clone().cross(axis),d=V();
+  let tan=0;
+  for(const p of bounds){d.copy(p).sub(position);const z=Math.max(.08,d.dot(axis));tan=Math.max(tan,Math.abs(d.dot(r))/(z*ar*.87),Math.abs(d.dot(u))/(z*.84))}
+  fittedFov=Math.max(fittedFov,360/Math.PI*Math.atan(tan)+1);
+ }
+ return {position,target:aim,fov:fittedFov};
 }
 // Full Bloom pressure is a fixed-foot, local mesh deformation, not an overall
 // character scale. Inflate cheeks and belly while the constriction bands pinch.

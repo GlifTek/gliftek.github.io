@@ -303,3 +303,17 @@ body:is([data-fighter="iap"],[data-fighter="graft"]) .brand-mark,#result-title{
 
 /* Keep the pixel winner stamp visible without competing with the facial close-up. */
 #match-phase.vwinner.vtaunt{font-size:clamp(21px,min(6.2vw,5.2vh),44px);transition:font-size .25s ease}
+
+/* Cinematic playback has no interactive overlays, for either fighter.
+   Keep the initial GRAFT WINS! stamp at the bottom, then clear the picture
+   completely as the camera moves in to the speaking Scion. */
+#arena.match-cinematic #match-controls,
+#arena.match-cinematic .topbar,
+#arena.match-cinematic .toast{display:none!important}
+#arena.graft-victory #match-hud{
+ top:auto;bottom:max(12px,env(safe-area-inset-bottom));
+}
+#arena.graft-victory .vhealthline{display:none}
+#arena.graft-victory #match-phase.vwinner{font-size:clamp(26px,min(9vw,9vh),72px);margin-top:0}
+#arena.scion-closeup #match-hud{display:none!important}
+#arena.scion-closeup:after{background:none}

@@ -1207,11 +1207,23 @@ function vBuildControls(){
   row.append(pad,moves);panel.append(row);root.append(panel);
  }
 }
+function applyMatchCinematic(s){
+ const ko=s?.phase==='knockout',result=s?.phase==='over';
+ const graftVictory=ko&&s.winner==='graft'&&s.finish?.age>=DUEL_FINISH.celebrate;
+ const close=graftVictory&&s.finish.age>=DUEL_FINISH.celebrate+Math.ceil(1.04*DUEL_HZ);
+ const a=$('arena');
+ a.classList.toggle('match-cinematic',ko);
+ a.classList.toggle('graft-victory',graftVictory);
+ a.classList.toggle('scion-closeup',close);
+ // Only combat controls are kept hidden on the result screen. Rematch and
+ // return-to-menu remain available, and a new countdown restores controls.
+ $('match-controls').hidden=!!(ko||result||!s);
+}
 function vResetPresentation(s){
  duelRound=s.round;duelEvent=0;duelMoveSeen={iap:0,graft:0};duelAccumulator=0;clearHeld();
  stopFighters();graftIdle=0;duelView=s;
  vRoundCamera(s);
- $('match-result').hidden=true;$('match-phase').hidden=false;$('rematch').disabled=false;
+ applyMatchCinematic(s);$('match-result').hidden=true;$('match-phase').hidden=false;$('rematch').disabled=false;
 }
 function startVersus(mode,own='iap',s=null){
  if(!ready||!entered)return;
@@ -1226,7 +1238,7 @@ function startVersus(mode,own='iap',s=null){
  vRoundCamera(duelView);
 }
 function leaveVersus(){
- resetKOShot();victoryConfetti?.hide();stopAnnouncer();announcerPlayed.clear();
+ applyMatchCinematic(null);resetKOShot();victoryConfetti?.hide();stopAnnouncer();announcerPlayed.clear();
  clearHeld();duel=null;duelView=null;duelMode='';duelSnapshots=[];worldRoot.rotation.y=0;
  $('match-hud').hidden=$('match-controls').hidden=$('match-result').hidden=$('net-lobby').hidden=true;
  closeNetwork();
@@ -1541,10 +1553,10 @@ function vCamera(s,dt){
   ambushCloseShot=null;let shot=victoryFrame;
   if(s.winner==='graft'){
    const scion=graftRig.scion,center=scion.localToWorld(GV(0,.035,.075)),dir=GV(0,0,1).applyQuaternion(scion.getWorldQuaternion(new THREE.Quaternion()));
-   shot=sampleGraftScionShot(THREE,victoryFrame,center,dir,camera.aspect,(s.finish.age-DUEL_FINISH.celebrate)/60);
+   shot=sampleGraftScionShot(THREE,victoryFrame,center,dir,camera.aspect,(s.finish.age-DUEL_FINISH.celebrate)/60,graftScionFramingPoints(THREE,graftMeshes[3]));
   }
   camera.position.copy(shot.position);controls.target.copy(shot.target);
-  camera.fov=shot.fov;camera.updateProjectionMatrix();camera.lookAt(victoryFrame.target);camera.updateMatrixWorld(true);return;
+  camera.fov=shot.fov;camera.updateProjectionMatrix();camera.lookAt(shot.target);camera.updateMatrixWorld(true);return;
  }
  if(s.finish?.defeated.graft&&!s.finish.defeated.iap){ambushCloseShot=null;vGraftKOCamera(s);return}
  if(vAmbushCloseCamera(s,dt))return;
@@ -1565,6 +1577,7 @@ function vCamera(s,dt){
  const fov=duelLimit(Math.max(camera.aspect<.85?56:39,Math.atan(tan)*360/Math.PI),38,100);camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*5));camera.updateProjectionMatrix();controls.update();
 }
 function vHUD(s){
+ applyMatchCinematic(s);
  for(const id of ['iap','graft']){
   const p=s.players[id];$('hp-'+id).style.width=p.hp+'%';$('hpnum-'+id).textContent=Math.ceil(p.hp);
   const a=s.ambush;
@@ -1583,7 +1596,7 @@ function vHUD(s){
  phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);phase.classList.toggle('vfight',fight);phase.classList.toggle('vcountdown',s.phase==='countdown');phase.classList.toggle('vtaunt',win&&s.winner==='iap'&&s.finish.age>=DUEL_FINISH.celebrate+60*1.84);
  let message;
  if(s.phase==='knockout'){
-  const k=s.finish.age;phase.hidden=k>=45&&k<DUEL_FINISH.celebrate;
+  const k=s.finish.age;phase.hidden=k>=45&&k<DUEL_FINISH.celebrate||s.winner==='graft'&&k>=DUEL_FINISH.celebrate+Math.ceil(1.04*DUEL_HZ);
   message=k>=DUEL_FINISH.celebrate?(s.winner==='draw'?'DOUBLE K.O.':duelName(s.winner)+' WINS!'):'K.O.';
  }else{phase.hidden=(s.phase==='fight'&&!fight)||!!s.finish;message=fight?'FIGHT!':s.phase==='countdown'?String(Math.max(1,Math.ceil(s.count/60))):s.phase==='over'?'TIME':'';}
  if(phaseText.textContent!==message)phaseText.textContent=message;
