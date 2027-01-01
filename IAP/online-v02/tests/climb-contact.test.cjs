@@ -8,7 +8,7 @@ function pose(file,frame,step){
  for(let f=0;f<=frame;f++){const base=f*n;for(let k=0;k<n;k++){let u=bytes[base+k]|bytes[cnt+base+k]<<8,v=(u>>>1)^-(u&1);arr[k]=v+(k>=3?arr[k-3]:0);out[k]+=arr[k]}}
  return Float32Array.from(out,x=>x*step)
 }
-const rest=pose('animations/idle.motion.gz',0,.00015),beam=pose('animations/beam-core.motion.gz',22,.00015);
+const rest=pose('animations/idle.motion.gz',0,.00015),blinkPose=pose('animations/idle.motion.gz',46,.00015),beam=pose('animations/beam-core.motion.gz',22,.00015);
 const raw=gun('models/iap.mesh.gz'),map=new Uint32Array(g.renderVertices),indices=new Uint32Array(g.indices);
 for(let i=0;i<map.length;i++)map[i]=raw.readUInt32LE(i*4);for(let i=0;i<indices.length;i++)indices[i]=raw.readUInt32LE(g.renderVertices*12+i*4);
 const geo={map,geometry:{groups:g.groups.map(([start,count,materialIndex])=>({start,count,materialIndex})),index:{array:indices}}};
@@ -22,7 +22,7 @@ const setGeo=()=>{},setArcVisible=()=>{},setWhooshVisible=()=>{},gSound=()=>{},s
 const gunzip=()=>Promise.resolve(graftBytes);
 `+slice('const GD=','let gFx,gFxTime')+'\n'+slice('function vFlashFighter','function vRenderIAP')+'\n'+slice('function gFacing','function vCamera')+`
 async function init(){
- await loadGraft();ambushRig=createIAPAmbushRig(THREE,rest,beam,geo,GD);duelControl='versus';return true;
+ await loadGraft();ambushRig=createIAPAmbushRig(THREE,rest,beam,geo,GD,blinkPose);duelControl='versus';return true;
 }
 function shot(s){
  vRenderGraft(s.players.graft,s,1/60);
@@ -47,10 +47,15 @@ function expressionArea(wide){
  const n=h.length;for(const v of p.slice().reverse()){while(h.length>n&&cross(h.at(-2),h.at(-1),v)<=0)h.pop();h.push(v)}
  return Math.abs(h.reduce((sum,v,i)=>{const q=h[(i+1)%h.length];return sum+v[0]*q[1]-v[1]*q[0]},0))/2;
 }
-;({init,shot,THREE,DUEL_AMBUSH,sampleIAPClimb,IAP_CLIMB_TRACKS,expressionArea});
+function speechPose(face){
+ const result=new Float32Array(rest.length);
+ ambushRig.render(result,{stage:'victory',stageTick:300},{taunt:{blend:1,point:1,jaw:face.jaw,face}},5);
+ return result;
+}
+;({init,shot,THREE,DUEL_AMBUSH,sampleIAPClimb,IAP_CLIMB_TRACKS,expressionArea,speechPose});
 `;
 const bytes=gun('models/graft.mesh.gz'),graftBytes=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
-const api=vm.runInNewContext(script,{console,performance,rest,beam,geo,graftBytes,document:{querySelectorAll:()=>[]}});
+const api=vm.runInNewContext(script,{console,performance,rest,beam,blinkPose,geo,graftBytes,document:{querySelectorAll:()=>[]}});
 const p=(id,x,z,yaw)=>({id,x,z,yaw,hp:100,step:0,stun:0,flash:0,vx:0,vz:0,move:null});
 const S={tick:500,ambush:null,finish:null,winner:null,players:{iap:p('iap',0,-.72,0),graft:p('graft',0,0,0)}};
 
@@ -100,4 +105,17 @@ test('the original mesh head rolls across the animated stalk throughout the bite
    assert(x.finite);assert(x.stemAlignment>.999,'head across-axis aligned with the animated stalk: '+x.stemAlignment);
   }
  }
+});
+
+test('victory visemes reshape the original lip geometry, and the original eyelid pose moves face skin',()=>{
+ const face={jaw:.26,round:0,spread:0,seal:0,teeth:0,tongue:0,blink:0};
+ const neutral=api.speechPose(face),oo=api.speechPose({...face,round:1}),ee=api.speechPose({...face,spread:1}),open=api.speechPose({...face,jaw:0}),blink=api.speechPose({...face,jaw:0,blink:1});
+ const lipGroup=geo.geometry.groups.find(g=>g.materialIndex===1);
+ const lipIds=[...new Set(Array.from(indices.slice(lipGroup.start,lipGroup.start+lipGroup.count),v=>map[v]))];
+ const width=arr=>{const x=lipIds.map(i=>arr[i*3]*.5514424-arr[i*3+2]*.8299025);return Math.max(...x)-Math.min(...x)};
+ assert(width(oo)<width(neutral)*.78,'rounded OO should contract mouth corners');
+ assert(width(ee)>width(neutral)*1.04,'EE should pull corners wider');
+ for(const a of [neutral,oo,ee,open,blink])assert(a.every(Number.isFinite));
+ let moved=0;for(let i=0;i<open.length;i+=3)if(Math.hypot(open[i]-blink[i],open[i+1]-blink[i+1],open[i+2]-blink[i+2])>.008)moved++;
+ assert(moved>20,'authored eyelid skin must actually move');
 });

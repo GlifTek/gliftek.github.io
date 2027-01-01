@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const read=name=>fs.readFileSync(path.join(__dirname,'../scripts/',name),'utf8');
-const {THREE,createGraftKOShot,sampleGraftKOShot,createWinnerShot,sampleWinnerShot,createVictoryConfetti,sampleIAPTaunt,sampleIAPThumb,sampleIAPTauntJaw,IAP_TAUNT_START,IAP_TAUNT_DURATION,DUEL_FINISH}=vm.runInNewContext([read('three-orbit.js'),read('combat.js'),read('ko-presentation.js'),';({THREE,createGraftKOShot,sampleGraftKOShot,createWinnerShot,sampleWinnerShot,createVictoryConfetti,sampleIAPTaunt,sampleIAPThumb,sampleIAPTauntJaw,IAP_TAUNT_START,IAP_TAUNT_DURATION,DUEL_FINISH})'].join('\n'),{console});
+const {THREE,createGraftKOShot,sampleGraftKOShot,createWinnerShot,sampleWinnerShot,createVictoryConfetti,sampleIAPTaunt,sampleIAPThumb,sampleIAPTauntJaw,sampleIAPTauntFace,IAP_TAUNT_START,IAP_TAUNT_DURATION,DUEL_FINISH}=vm.runInNewContext([read('three-orbit.js'),read('combat.js'),read('ko-presentation.js'),';({THREE,createGraftKOShot,sampleGraftKOShot,createWinnerShot,sampleWinnerShot,createVictoryConfetti,sampleIAPTaunt,sampleIAPThumb,sampleIAPTauntJaw,sampleIAPTauntFace,IAP_TAUNT_START,IAP_TAUNT_DURATION,DUEL_FINISH})'].join('\n'),{console});
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const graft={x:.55,z:0,yaw:-Math.PI/2},iap={x:-.55,z:0,yaw:Math.PI/2};
 const bounds=(center,r)=>[V(r,0,0),V(-r,0,0),V(0,r,0),V(0,-r,0),V(0,0,r),V(0,0,-r)].map(p=>p.add(center));
@@ -79,7 +79,7 @@ test('IAP approaches, points, then retracts his index and points his thumb at hi
  const at=t=>sampleIAPTaunt(DUEL_FINISH.celebrate+60*t);
  assert.equal(at(1).advance,0);assert.equal(at(1).point,0);
  assert(at(1.9).advance>0);assert.equal(at(IAP_TAUNT_START+.2).point,1);
- assert.equal(sampleIAPThumb(2.40),0);assert(sampleIAPThumb(2.61)>.45);
+ assert.equal(sampleIAPThumb(2.40),0);assert(sampleIAPThumb(2.64)>.45);
  assert.equal(sampleIAPThumb(2.8),1);assert.equal(at(5.6).thumb,1);
  assert(at(3).speaking);assert(!at(5.7).speaking);
  assert.equal(sampleIAPTauntJaw(-.01),0);assert.equal(sampleIAPTauntJaw(IAP_TAUNT_DURATION),0);
@@ -101,4 +101,20 @@ test('original articulated hand supports distinct pointing-index and closed-inde
   if(t.distanceTo(thumbTip)<.022&&p.distanceTo(thumbTip)>.02)thumbExtended++;
  }
  assert(indexRetracted>5);assert(thumbExtended>5);
+});
+
+test('speech uses rounded vowels, broad EE, visible consonants and closed M, followed by a silent blink',()=>{
+ const f=sampleIAPTauntFace;
+ assert(f(.66).round>.95&&f(.66).jaw>.2,'rounded you');
+ assert(f(1.27).round>.65,'rounded for');
+ assert(f(.28).teeth>.95&&f(.28).jaw<.15,'sibilant');
+ assert(f(2.76).seal>.95&&f(2.76).jaw<.02,'closed M');
+ assert(f(2.98).spread>.95&&f(2.98).jaw>.2,'final EE');
+ assert(f(.075).tongue>.5,'TH');
+ assert.equal(f(3.57).blink,1);assert.equal(f(3.57).jaw,0);
+ assert.equal(f(4.1).blink,0);assert(f(4.1).smile>.2);
+ assert((DUEL_FINISH.end-DUEL_FINISH.celebrate)/60-IAP_TAUNT_START-IAP_TAUNT_DURATION>=1);
+ const at=t=>sampleIAPTaunt(DUEL_FINISH.celebrate+60*t);
+ assert.equal(at(6.5).point,1);assert.equal(at(6.5).thumb,1);
+ for(let t=-.1;t<4.5;t+=.01)assert(Object.values(f(t)).every(x=>Number.isFinite(x)&&x>=0&&x<=1));
 });

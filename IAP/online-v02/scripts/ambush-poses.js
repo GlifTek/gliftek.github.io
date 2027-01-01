@@ -37,7 +37,7 @@ function sampleIAPClimb(stageTick){
 // IAP Scion Ambush — original geometry, length-preserving climb, chomp and knockout choreography.
 // All coordinates are in the original cached pose's anatomical frame:
 // x = side, y = up, z = forward. Existing attacks retain their baked meshes.
-function createIAPAmbushRig(THREE, idle, beam, geo, facing){
+function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
  const right=V(facing.z,0,-facing.x), fwd=facing.clone(), up=V(0,1,0);
  const cap=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -129,6 +129,33 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
    aligned.toArray(alignedFace,i*3);
    const delta=aligned.sub(p);if(delta.length()>.24)delta.setLength(.24);delta.multiplyScalar(w);
    jaw[i*3]=delta.x;jaw[i*3+1]=delta.y;jaw[i*3+2]=delta.z;
+  }
+ }
+ // The original idle animation contains a true eyelid closure at frame 46.
+ // Extract that expression in the rigid eye frame, leaving the neck and head
+ // pose untouched so it can play while the winner looks at the orbiting lens.
+ const blinkDelta=new Float32Array(rest.length),blinkMask=new Float32Array(n);
+ if(blinkPose){
+  const blinkCanonical=new Float32Array(rest.length);
+  for(let i=0;i<rest.length;i+=3){blinkCanonical[i]=blinkPose[i]*right.x+blinkPose[i+2]*right.z;blinkCanonical[i+1]=blinkPose[i+1];blinkCanonical[i+2]=blinkPose[i]*fwd.x+blinkPose[i+2]*fwd.z;}
+  const hi=[],lo=[];
+  for(let i=0;i<n;i++)if(mat[i]===5){if(rest[i*3+1]>.872)hi.push(i);if(rest[i*3+1]<.855)lo.push(i);}
+  const eyeBasis=arr=>{
+   const l=avg(arr,left),r=avg(arr,rightEye),c=l.clone().lerp(r,.5),X=r.clone().sub(l).normalize();
+   const Y=avg(arr,hi).sub(avg(arr,lo));Y.addScaledVector(X,-Y.dot(X)).normalize();
+   return {l,r,c,X,Y,Z:X.clone().cross(Y).normalize()};
+  };
+  const A=eyeBasis(rest),B=eyeBasis(blinkCanonical);
+  for(let i=0;i<n;i++){
+   const p=get(rest,i),m=mat[i];
+   if(m!==0&&(m<5||m>8))continue;
+   const d=Math.min(p.distanceTo(A.l),p.distanceTo(A.r));
+   const mask=(1-ease((d-.047)/.096))*ease((p.y-.798)/.033);
+   if(!mask)continue;
+   const q=get(blinkCanonical,i).sub(B.c);
+   const aligned=A.c.clone().addScaledVector(A.X,q.dot(B.X)).addScaledVector(A.Y,q.dot(B.Y)).addScaledVector(A.Z,q.dot(B.Z));
+   const delta=aligned.sub(p).multiplyScalar(mask);if(delta.length()>.085)delta.setLength(.085);
+   delta.toArray(blinkDelta,i*3);blinkMask[i]=mask;
   }
  }
  // An enlarged, flared trapezoid for the ambush alone. Apply the same
@@ -303,6 +330,7 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   // The original lips, gums, teeth and tongue all follow the same jaw morph.
   const jawOpen=anticipate||bite||leaving?(motion.jaw||0)+(1-(motion.jaw||0))*.13*turn:climb?.16*ease((progress-.82)/.18):ko?.88*arch:win?.40*victory*(.4+.6*pump)*(1-show)+(taunt?.jaw||0):0;
   const trapezoid=anticipate||bite||leaving?jawOpen:0;
+  const speech=win?taunt?.face:null,blink=speech?.blink||0;
   const fade=run?ease(t/.12):leaving?ease(progress*2):1;
   const mouthCenter=mouth.clone().lerp(V(.001,.710,.420),jawOpen*turn).add(V(0,0,.032*turn*(1-jawOpen)));
   const anchor=mouthCenter.applyMatrix4(transforms[1]).lerp(mouth,1-fade);
@@ -310,13 +338,33 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing){
   // deltas are applied to its existing welded vertices, UVs and materials.
   const E=transforms.map(m=>m.elements);
   for(let i=0;i<n;i++){
-   const o=i*3,x=rest[o]+jaw[o]*jawOpen+jawTrapezoid[o]*trapezoid,y=rest[o+1]+jaw[o+1]*jawOpen+jawTrapezoid[o+1]*trapezoid,z=rest[o+2]+jaw[o+2]*jawOpen+jawTrapezoid[o+2]*trapezoid;let X=0,Y=0,Z=0;
+   const o=i*3;
+   let x=rest[o]+jaw[o]*jawOpen+jawTrapezoid[o]*trapezoid+blinkDelta[o]*blink;
+   let y=rest[o+1]+jaw[o+1]*jawOpen+jawTrapezoid[o+1]*trapezoid+blinkDelta[o+1]*blink;
+   let z=rest[o+2]+jaw[o+2]*jawOpen+jawTrapezoid[o+2]*trapezoid+blinkDelta[o+2]*blink;
+   if(speech&&faceSeal[i]){
+    // Apply a single continuous viseme warp to every oral mesh and adjacent
+    // cheek, preserving the joins between lips, gums, teeth and tongue.
+    const oral=mat[i]>=1&&mat[i]<=4,py=rest[o+1];
+    // Fade the lip-corner movement before it reaches the eye sockets.
+    const w=faceSeal[i]*(oral?1:1-ease((py-.815)/.032)),a=x+.004,corner=cap(Math.abs(a)/.17),mid=.794-.022*jawOpen+.008*corner;
+    const round=speech.round||0,spread=(speech.spread||0)+(speech.smile||0),seal=speech.seal||0,teeth=speech.teeth||0;
+    x=-.004+a*(1+w*(-.33*round+.095*spread-.035*seal));
+    z+=w*(.023*round*(.65+.35*(1-corner))-.007*spread+.005*seal);
+    y+=w*((y-mid)*(round*(.25-.66*corner*corner)-.12*seal)+.008*spread*corner+.004*seal*(y<mid?1:-1));
+    // Labiodental/sibilant articulation: expose the existing teeth through
+    // a thin mouth opening rather than merely flapping the lower jaw.
+    if(y<mid)y+=w*.009*teeth*ease((y-.72)/.055);
+    // Tip of the existing tongue rises for TH and N, remaining behind lips.
+    if(mat[i]===4){const tongue=speech.tongue||0,tip=ease((z-.217)/.055);z+=.024*tongue*tip;y+=.013*tongue*tip;}
+   }
+   let X=0,Y=0,Z=0;
    for(let j=0;j<skinStride;j++){
     const w=weights[i*skinStride+j];if(!w)continue;const m=E[bones[i*skinStride+j]];
     X+=w*(m[0]*x+m[4]*y+m[8]*z+m[12]);Y+=w*(m[1]*x+m[5]*y+m[9]*z+m[13]);Z+=w*(m[2]*x+m[6]*y+m[10]*z+m[14]);
    }
-   if((trapezoid||turn)&&faceSeal[i]){
-    const h=E[1],rigid=Math.max(trapezoid,turn)*faceSeal[i];
+   if((trapezoid||turn||speech||blink)&&(faceSeal[i]||blinkMask[i])){
+    const h=E[1],rigid=Math.max(Math.max(trapezoid,turn)*faceSeal[i],blink*blinkMask[i]);
     X=mix(X,h[0]*x+h[4]*y+h[8]*z+h[12],rigid);
     Y=mix(Y,h[1]*x+h[5]*y+h[9]*z+h[13],rigid);
     Z=mix(Z,h[2]*x+h[6]*y+h[10]*z+h[14],rigid);
