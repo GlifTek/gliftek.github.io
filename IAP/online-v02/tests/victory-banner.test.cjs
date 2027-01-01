@@ -7,7 +7,7 @@ function setup(){
   return nodes.get(id);
  };
  const dojo=read('dojo.js'),hud=dojo.slice(dojo.indexOf('function vHUD('),dojo.indexOf('function vReceiveSnapshot('));
- const api=vm.runInNewContext(read('combat.js')+'\n'+hud+'\n;({vHUD,DUEL_FINISH})',{$,document:{querySelectorAll:()=>[]},duelMode:'practice',duelOwn:'iap'});
+ const api=vm.runInNewContext(read('combat.js')+'\n'+read('ko-presentation.js')+'\n'+hud+'\n;({vHUD,DUEL_FINISH})',{$,document:{querySelectorAll:()=>[]},duelMode:'practice',duelOwn:'iap'});
  return {$,...api};
 }
 for(const winner of ['iap','graft'])test('arcade victory banner: '+winner,()=>{
@@ -27,4 +27,14 @@ test('draw and normal countdown do not use the victory font',()=>{
  const {$,vHUD,DUEL_FINISH}=setup();
  const s={winner:'draw',phase:'knockout',finish:{age:DUEL_FINISH.celebrate,defeated:{iap:true,graft:true}},players:{iap:{hp:0},graft:{hp:0}}};
  vHUD(s);assert.equal($('phase-text').textContent,'DOUBLE K.O.');assert(!$('match-phase').classes.has('vwinner'));
+});
+
+test('FIGHT! appears in the pixel font at the moment combat is enabled and disappears after 1.2 seconds',()=>{
+ const {$,vHUD}=setup();
+ const s={winner:null,phase:'countdown',count:1,tick:179,players:{iap:{hp:100},graft:{hp:100}}};
+ vHUD(s);assert(!$('match-phase').classes.has('vfight'));
+ s.phase='fight';s.tick=180;
+ vHUD(s);assert.equal($('match-phase').hidden,false);assert($('match-phase').classes.has('vfight'));assert.equal($('phase-text').textContent,'FIGHT!');assert.equal($('phase-outline').textContent,'FIGHT!');
+ s.tick=251;vHUD(s);assert(!$('match-phase').hidden);
+ s.tick=252;vHUD(s);assert($('match-phase').hidden);assert(!$('match-phase').classes.has('vfight'));
 });

@@ -1,3 +1,32 @@
+// Classic side-on opening composition for both screen orientations.
+function createRoundSideShot(THREE,players,aspect){
+ const a=players.iap,b=players.graft,V=(x,y,z)=>new THREE.Vector3(x,y,z);
+ const dx=b.x-a.x,dz=b.z-a.z,n=Math.hypot(dx,dz)||1;
+ const target=V((a.x+b.x)/2,1.18,(a.z+b.z)/2);
+ const narrow=aspect<.85,distance=narrow?5.18:4.25;
+ // On the starting line (+X), the camera stands directly on +Z: IAP left, GRAFT right.
+ const position=target.clone().add(V(-dz/n*distance,.42,dx/n*distance));
+ if(Math.hypot(dx,dz)<.001)position.z+=distance;
+ const view=position.clone().sub(target),dist=view.length();view.normalize();
+ const right=V(0,1,0).cross(view).normalize(),up=view.clone().cross(right);
+ let tan=0;
+ for(const p of [a,b])for(const x of [-.66,.66])for(const z of [-.51,.51])for(const y of [0,p.id==='graft'?2.58:1.92]){
+  const q=V(p.x+x,y,p.z+z).sub(target),d=Math.max(.7,dist-q.dot(view));
+  tan=Math.max(tan,Math.abs(q.dot(right))/d/Math.max(.35,aspect)/.81,Math.abs(q.dot(up))/d/.74);
+ }
+ return {position,target,fov:Math.max(narrow?56:39,Math.min(100,Math.atan(tan)*360/Math.PI))};
+}
+// Drive text and voice from the displayed match state rather than a one-shot
+// packet; the online interpolator may expose events before the visual transition.
+function arcadeFightBanner(s){return s.phase==='fight'&&s.tick>=180&&s.tick<252}
+function arcadeAnnouncerCue(s){
+ if(arcadeFightBanner(s))return 'announceFight';
+ if((s.phase==='knockout'&&s.finish?.age>=DUEL_FINISH.celebrate)||s.phase==='over'){
+  if(s.winner==='iap')return 'announceIAP';
+  if(s.winner==='graft')return 'announceGraft';
+ }
+ return null;
+}
 // Cinematic knockout shot and deterministic 3D victory confetti.
 // Both are presentation only. The authoritative 60 Hz match clock controls the beats.
 function createGraftKOShot(THREE, camera, target, graft, iap, aspect){

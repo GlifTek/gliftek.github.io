@@ -47,10 +47,10 @@ function createServer(options={}){
    return res.end(req.method==='HEAD'?undefined:data)
   }
   // Serve only the game asset directories. Never expose server source or secrets.
-  const allowed=/^\/online-v02\/(?:models|animations|textures|audio|effects|scripts|styles)\/[A-Za-z0-9_.-]+$/;
+  const allowed=/^\/online-v02\/(?:models|animations|textures|audio|effects|scripts|styles|fonts)\/[A-Za-z0-9_.-]+$/;
   if(allowed.test(url.pathname)){
    const filename=path.resolve(publicRoot,'.'+url.pathname);const ext=path.extname(filename).toLowerCase();
-   const mime={'.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.mp3':'audio/mpeg','.gz':'application/octet-stream','.json':'application/json; charset=utf-8'};
+   const mime={'.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.mp3':'audio/mpeg','.woff':'font/woff','.gz':'application/octet-stream','.json':'application/json; charset=utf-8'};
    if(filename.startsWith(publicRoot+path.sep)&&Object.hasOwn(mime,ext)){
     try{
      const st=fs.statSync(filename);

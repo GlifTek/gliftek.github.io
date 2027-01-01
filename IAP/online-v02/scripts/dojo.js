@@ -105,7 +105,7 @@ function dojo(){
  contactShadow=new THREE.Mesh(new THREE.PlaneGeometry(1.1,1.1),new THREE.MeshBasicMaterial({map:sh,transparent:true,depthWrite:false,opacity:.65}));contactShadow.rotation.x=-Math.PI/2;contactShadow.position.y=.006;scene.add(contactShadow);
 }
 let contactShadow;
-const assetFiles={"assets/ambush-ah.mp3":"online-v02/audio/ambush-ah.mp3","assets/graft-ko-cry.mp3":"online-v02/audio/graft-ko-cry.mp3","assets/blades.json":"online-v02/effects/blades.json.gz","assets/dojo-groove.mp3":"online-v02/audio/dojo-groove.mp3","assets/flip.motion.gz":"online-v02/animations/flip.motion.gz","assets/flip.mp3":"online-v02/audio/flip.mp3","assets/iap.mesh":"online-v02/models/iap.mesh.gz","assets/idle.motion.gz":"online-v02/animations/idle.motion.gz","assets/kick.motion.gz":"online-v02/animations/kick.motion.gz","assets/kick.mp3":"online-v02/audio/kick.mp3","assets/left-hand.mesh":"online-v02/models/left-hand.mesh.gz","assets/metadata.json":"online-v02/models/metadata.json.gz","assets/normal.webp":"online-v02/textures/normal.webp","assets/skin.webp":"online-v02/textures/skin.webp","assets/uppercut-left.motion.gz":"online-v02/animations/uppercut-left.motion.gz","assets/uppercut.motion.gz":"online-v02/animations/uppercut.motion.gz","assets/uppercut.mp3":"online-v02/audio/uppercut.mp3","assets/beam-core.motion.gz":"online-v02/animations/beam-core.motion.gz","assets/arc-torrent.mp3":"online-v02/audio/arc-torrent.mp3","assets/arc-motion.json":"online-v02/effects/arc-motion.json.gz","assets/neck-transition.gz":"online-v02/animations/neck-transition.gz","assets/graft.mesh.gz":"online-v02/models/graft.mesh.gz"};
+const assetFiles={"assets/announce-fight.mp3":"online-v02/audio/announce-fight.mp3","assets/announce-iap.mp3":"online-v02/audio/announce-iap.mp3","assets/announce-graft.mp3":"online-v02/audio/announce-graft.mp3","assets/ambush-ah.mp3":"online-v02/audio/ambush-ah.mp3","assets/graft-ko-cry.mp3":"online-v02/audio/graft-ko-cry.mp3","assets/blades.json":"online-v02/effects/blades.json.gz","assets/dojo-groove.mp3":"online-v02/audio/dojo-groove.mp3","assets/flip.motion.gz":"online-v02/animations/flip.motion.gz","assets/flip.mp3":"online-v02/audio/flip.mp3","assets/iap.mesh":"online-v02/models/iap.mesh.gz","assets/idle.motion.gz":"online-v02/animations/idle.motion.gz","assets/kick.motion.gz":"online-v02/animations/kick.motion.gz","assets/kick.mp3":"online-v02/audio/kick.mp3","assets/left-hand.mesh":"online-v02/models/left-hand.mesh.gz","assets/metadata.json":"online-v02/models/metadata.json.gz","assets/normal.webp":"online-v02/textures/normal.webp","assets/skin.webp":"online-v02/textures/skin.webp","assets/uppercut-left.motion.gz":"online-v02/animations/uppercut-left.motion.gz","assets/uppercut.motion.gz":"online-v02/animations/uppercut.motion.gz","assets/uppercut.mp3":"online-v02/audio/uppercut.mp3","assets/beam-core.motion.gz":"online-v02/animations/beam-core.motion.gz","assets/arc-torrent.mp3":"online-v02/audio/arc-torrent.mp3","assets/arc-motion.json":"online-v02/effects/arc-motion.json.gz","assets/neck-transition.gz":"online-v02/animations/neck-transition.gz","assets/graft.mesh.gz":"online-v02/models/graft.mesh.gz"};
 async function readAsset(url,kind){
  const file=assetFiles[url];if(!file)throw Error('Unknown dojo asset: '+url);
  const response=await fetch(file,{cache:'default'});
@@ -404,23 +404,45 @@ function zoom(f){temp.copy(camera.position).sub(controls.target);baseDistance=cl
 let centerOnEnd=false;
 function updateFull(){const yes=!!(document.fullscreenElement||document.webkitFullscreenElement);$('fullscreen').setAttribute('aria-label',yes?'Exit fullscreen':'Enter fullscreen');$('full-label').textContent=yes?'Exit fullscreen':'Fullscreen';$('full-icon').innerHTML=yes?'<path d="M4 8h4V4m12 4h-4V4M8 20v-4H4m12 4v-4h4"/>':'<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>';setTimeout(resize,120)}
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement||document.webkitFullscreenElement){await (document.exitFullscreen?.()??document.webkitExitFullscreen?.())}else if(arena.requestFullscreen)await arena.requestFullscreen();else if(arena.webkitRequestFullscreen)arena.webkitRequestFullscreen();else{toast('Fullscreen is not supported by this browser. The arena already fills the viewport.')}}catch(e){toast('Fullscreen was unavailable. Open the arena directly in your browser.')}updateFull()};document.addEventListener('fullscreenchange',updateFull);document.addEventListener('webkitfullscreenchange',updateFull);
-let audioCtx=null,musicBuffer=null,musicSource=null,musicGain=null,fxGain=null,musicOn=true,soundOn=true,fxBuffers={},audioLoading=false;
-const audioFiles={kick:'kick.mp3',flip:'flip.mp3',uppercut:'uppercut.mp3',beam:'arc-torrent.mp3',ambushAh:'ambush-ah.mp3',graftCry:'graft-ko-cry.mp3'};
+let audioCtx=null,musicBuffer=null,musicSource=null,musicGain=null,fxGain=null,announcerGain=null,announcerSource=null,announcerPlayed=new Set(),musicOn=true,soundOn=true,fxBuffers={},audioLoading=false;
+const audioFiles={kick:'kick.mp3',flip:'flip.mp3',uppercut:'uppercut.mp3',beam:'arc-torrent.mp3',ambushAh:'ambush-ah.mp3',graftCry:'graft-ko-cry.mp3',announceFight:'announce-fight.mp3',announceIAP:'announce-iap.mp3',announceGraft:'announce-graft.mp3'};
 const audioEncoded={};
 function prefetchAudio(){for(const [n,f] of Object.entries({...audioFiles,music:'dojo-groove.mp3'}))audioEncoded[n]=binary('assets/'+f).catch(()=>null)}
 async function getAudio(n,f){return (await audioEncoded[n])||await binary('assets/'+f)}
 async function setupAudio(){
  if(audioLoading||audioCtx)return;
- try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC) return;audioCtx=new AC();musicGain=audioCtx.createGain();fxGain=audioCtx.createGain();musicGain.gain.value=musicOn?.25:0;fxGain.gain.value=soundOn?.86:0;musicGain.connect(audioCtx.destination);fxGain.connect(audioCtx.destination);audioLoading=true;await audioCtx.resume();
+ try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC) return;audioCtx=new AC();musicGain=audioCtx.createGain();fxGain=audioCtx.createGain();announcerGain=audioCtx.createGain();musicGain.connect(audioCtx.destination);fxGain.connect(audioCtx.destination);announcerGain.connect(audioCtx.destination);applyAudioMix(true);audioLoading=true;await audioCtx.resume();
   const jobs=Object.entries(audioFiles).map(async ([name,file])=>{try{fxBuffers[name]=await audioCtx.decodeAudioData(await getAudio(name,file));if(action?.name===name&&!fxSound)playFX(name,action.time)}catch(e){console.warn('Audio clip',name,e)}});
   jobs.push((async()=>{try{musicBuffer=await audioCtx.decodeAudioData(await getAudio('music','dojo-groove.mp3'));startMusic()}catch(e){console.warn('Music failed',e);toast('Music could not be loaded.')}})());await Promise.all(jobs);audioLoading=false;
  }catch(e){console.warn(e);audioLoading=false}
 }
-function startMusic(){if(!musicBuffer||!audioCtx||musicSource)return;musicSource=audioCtx.createBufferSource();musicSource.buffer=musicBuffer;musicSource.loop=true;musicSource.connect(musicGain);musicSource.start();musicGain.gain.setTargetAtTime(musicOn?.27:0,audioCtx.currentTime,.08)}
+function startMusic(){if(!musicBuffer||!audioCtx||musicSource)return;musicSource=audioCtx.createBufferSource();musicSource.buffer=musicBuffer;musicSource.loop=true;musicSource.connect(musicGain);musicSource.start();applyAudioMix()}
 function audioUnlock(){if(!entered)return;if(!audioCtx)setupAudio();else if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{})}
 document.addEventListener('pointerdown',audioUnlock,{passive:true});document.addEventListener('keydown',audioUnlock);
-$('music').onclick=()=>{musicOn=!musicOn;$('music').setAttribute('aria-pressed',String(musicOn));if(musicGain)musicGain.gain.setTargetAtTime(musicOn?.27:0,audioCtx.currentTime,.08);if(musicOn)audioUnlock();toast(musicOn?'Music on':'Music off')};
-$('mute').onclick=()=>{soundOn=!soundOn;$('mute').setAttribute('aria-pressed',String(soundOn));if(fxGain)fxGain.gain.setTargetAtTime(soundOn?.86:0,audioCtx.currentTime,.06);toast(soundOn?'Action sounds on':'Action sounds off')};
+$('music').onclick=()=>{musicOn=!musicOn;$('music').setAttribute('aria-pressed',String(musicOn));applyAudioMix();if(musicOn)audioUnlock();toast(musicOn?'Music on':'Music off')};
+$('mute').onclick=()=>{soundOn=!soundOn;$('mute').setAttribute('aria-pressed',String(soundOn));applyAudioMix();if(soundOn)audioUnlock();toast(soundOn?'Action sounds on':'Action sounds off')};
+// An independent recorded-voice bus survives hits, battle cries and animation changes.
+function applyAudioMix(instant=false){
+ if(!audioCtx)return;
+ const announcing=!!announcerSource&&soundOn;
+ for(const [bus,volume] of [[musicGain,musicOn?(announcing?.065:.27):0],[fxGain,soundOn?(announcing?.40:.86):0],[announcerGain,soundOn?1:0]]){
+  if(!bus)continue;
+  if(instant)bus.gain.value=volume;else bus.gain.setTargetAtTime(volume,audioCtx.currentTime,.035);
+ }
+}
+function stopAnnouncer(){
+ if(announcerSource){const src=announcerSource;announcerSource=null;try{src.stop()}catch{}}
+ applyAudioMix();
+}
+function updateAnnouncer(s){
+ const cue=arcadeAnnouncerCue(s);
+ if(!cue||announcerPlayed.has(cue)||!soundOn||audioCtx?.state!=='running'||!announcerGain||!fxBuffers[cue])return;
+ stopAnnouncer();
+ const src=audioCtx.createBufferSource();src.buffer=fxBuffers[cue];src.connect(announcerGain);
+ announcerSource=src;
+ src.onended=()=>{if(announcerSource===src){announcerSource=null;applyAudioMix()}};
+ try{src.start();announcerPlayed.add(cue);applyAudioMix()}catch(e){announcerSource=null;applyAudioMix();console.warn('Announcer playback',e)}
+}
 function playFX(name,seek=0){if(fxSound)try{fxSound.stop()}catch{};fxSound=null;if(audioCtx&&fxBuffers[name]){fxSound=audioCtx.createBufferSource();fxSound.buffer=fxBuffers[name];fxSound.connect(fxGain);const source=fxSound;if(seek<source.buffer.duration){source.start(0,seek);if(action?.name===name)action.audioStart=audioCtx.currentTime-seek;source.onended=()=>{if(fxSound===source)fxSound=null}}else{fxSound=null}} }
 // Battle cries are independent of the attacking fighter's existing animation audio.
 function stopBattleVoice(){if(battleVoice){try{battleVoice.stop()}catch{}battleVoice=null}}
@@ -964,7 +986,7 @@ function updateGraft(dt){
 gbuttons.forEach(b=>b.addEventListener('click',()=>triggerGraft(b.dataset.graft)));
 function stopFighters(){
  resetKOShot();victoryConfetti?.hide();
- queued=null;action=null;idleTime=0;offset.set(0,0,0);worldRoot.position.set(0,0,0);worldRoot.rotation.set(0,0,0);worldRoot.scale.setScalar(1);graftRoot.scale.setScalar(1);graftRoot.rotation.set(0,0,0);ambushGraft=null;ambushRoot=null;ambushDeparture=null;graftFinish=null;stopBattleVoice();vFlashFighter('iap',0);vFlashFighter('graft',0);
+ queued=null;action=null;idleTime=0;offset.set(0,0,0);worldRoot.position.set(0,0,0);worldRoot.rotation.set(0,0,0);worldRoot.scale.setScalar(1);graftRoot.scale.setScalar(1);graftRoot.rotation.set(0,0,0);ambushGraft=null;ambushRoot=null;ambushDeparture=null;graftFinish=null;stopBattleVoice();stopAnnouncer();announcerPlayed.clear();vFlashFighter('iap',0);vFlashFighter('graft',0);
  if(poseNow){poseNow.set(firstIdle);setGeo(geom,poseNow)}
  if(hand)hand.visible=false;if(body){body.rotation.set(0,0,0);body.material[closedHandMatIndex].visible=true}if(bladeGroup)bladeGroup.visible=false;if(arcRoot)setArcVisible(false);if(whooshRoot)setWhooshVisible(false);
  if(fxSound){try{fxSound.stop()}catch(e){}fxSound=null}
@@ -1141,6 +1163,7 @@ function vBuildControls(){
 function vResetPresentation(s){
  duelRound=s.round;duelEvent=0;duelMoveSeen={iap:0,graft:0};duelAccumulator=0;clearHeld();
  stopFighters();graftIdle=0;duelView=s;
+ vRoundCamera(s);
  $('match-result').hidden=true;$('match-phase').hidden=false;$('rematch').disabled=false;
 }
 function startVersus(mode,own='iap',s=null){
@@ -1153,11 +1176,10 @@ function startVersus(mode,own='iap',s=null){
  document.querySelector('.state-box').hidden=true;document.querySelector('.lower-ui').hidden=true;
  $('match-hud').hidden=false;$('match-controls').hidden=false;$('match-status').textContent=mode==='practice'?'TRAINING':mode==='local'?'LOCAL · TWO PLAYERS':'ONLINE · '+duelName(own);
  $('brand-mark').textContent='VS';$('brand-sub').textContent=mode==='practice'?duelName(own)+' vs '+duelName(duelOther(own))+' · training':'Combat prototype';vBuildControls();
- controls.minDistance=3.0;controls.maxDistance=6.1;camera.fov=camera.aspect<.85?64:42;camera.updateProjectionMatrix();
- controls.target.set(0,1.14,0);camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(camera.aspect<.85?1.0:.15,.30,1).normalize(),5.25);controls.update();
+ vRoundCamera(duelView);
 }
 function leaveVersus(){
- resetKOShot();victoryConfetti?.hide();
+ resetKOShot();victoryConfetti?.hide();stopAnnouncer();announcerPlayed.clear();
  clearHeld();duel=null;duelView=null;duelMode='';duelSnapshots=[];worldRoot.rotation.y=0;
  $('match-hud').hidden=$('match-controls').hidden=$('match-result').hidden=$('net-lobby').hidden=true;
  closeNetwork();
@@ -1386,7 +1408,17 @@ function vGraftKOCamera(s){
  camera.position.copy(frame.position);controls.target.copy(frame.target);
  camera.fov=frame.fov;camera.updateProjectionMatrix();camera.lookAt(frame.target);camera.updateMatrixWorld(true);
 }
+// Reset the opening angle for every round, including online rematches.
+function vRoundCamera(s){
+ const frame=createRoundSideShot(THREE,s.players,camera.aspect);
+ controls.enabled=true;controls.enableDamping=false;controls.update();
+ controls.minDistance=3.0;controls.maxDistance=6.1;
+ controls.target.copy(frame.target);camera.position.copy(frame.position);
+ camera.fov=frame.fov;camera.updateProjectionMatrix();controls.update();controls.enableDamping=true;
+ camera.updateMatrixWorld(true);
+}
 function vCamera(s,dt){
+ if(s.phase==='countdown'){vRoundCamera(s);return}
  if(victoryFrame&&s.finish&&s.finish.age>=DUEL_FINISH.celebrate){
   camera.position.copy(victoryFrame.position);controls.target.copy(victoryFrame.target);
   camera.fov=victoryFrame.fov;camera.updateProjectionMatrix();camera.lookAt(victoryFrame.target);camera.updateMatrixWorld(true);return;
@@ -1422,14 +1454,15 @@ function vHUD(s){
  $('match-clock').setAttribute('aria-label',duelMode==='practice'?'No time limit':'Time remaining');
  const phase=$('match-phase'),phaseText=$('phase-text');
  const win=s.phase==='knockout'&&s.finish?.age>=DUEL_FINISH.celebrate&&['iap','graft'].includes(s.winner);
- phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);
+ const fight=arcadeFightBanner(s);
+ phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);phase.classList.toggle('vfight',fight);
  let message;
  if(s.phase==='knockout'){
   const k=s.finish.age;phase.hidden=k>=45&&k<DUEL_FINISH.celebrate;
   message=k>=DUEL_FINISH.celebrate?(s.winner==='draw'?'DOUBLE K.O.':duelName(s.winner)+' WINS!'):'K.O.';
- }else{phase.hidden=s.phase==='fight'||!!s.finish;message=s.phase==='countdown'?String(Math.max(1,Math.ceil(s.count/60))):s.phase==='over'?'TIME':'';}
+ }else{phase.hidden=(s.phase==='fight'&&!fight)||!!s.finish;message=fight?'FIGHT!':s.phase==='countdown'?String(Math.max(1,Math.ceil(s.count/60))):s.phase==='over'?'TIME':'';}
  if(phaseText.textContent!==message)phaseText.textContent=message;
- if(win&&$('phase-outline').textContent!==message)$('phase-outline').textContent=message;
+ if((win||fight)&&$('phase-outline').textContent!==message)$('phase-outline').textContent=message;
  if(s.phase==='over'){
   if($('match-result').hidden){$('match-result').hidden=false;$('result-title').textContent=s.winner==='draw'?'DRAW':duelName(s.winner)+' WINS!';$('rematch').textContent='Rematch'}
  }else $('match-result').hidden=true;
@@ -1479,7 +1512,7 @@ function updateVersus(dt){
   if(!victoryConfetti)victoryConfetti=createVictoryConfetti(THREE,scene);
   victoryConfetti.update(s);
  }else victoryConfetti?.hide();
- vCamera(s,dt);vHUD(s);
+ vCamera(s,dt);vHUD(s);updateAnnouncer(s);
 }
 
 // Public matchmaking over one authenticated-by-origin, encrypted WebSocket
