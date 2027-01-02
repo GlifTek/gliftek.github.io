@@ -1,5 +1,5 @@
 // Classic side-on opening composition for both screen orientations.
-function createRoundSideShot(THREE,players,aspect,landscapePoints=null){
+function createRoundSideShot(THREE,players,aspect,landscapePoints=null,topLimit=.80){
  const a=players.iap,b=players.graft,V=(x,y,z)=>new THREE.Vector3(x,y,z);
  const dx=b.x-a.x,dz=b.z-a.z,n=Math.hypot(dx,dz)||1;
  const target=V((a.x+b.x)/2,1.18,(a.z+b.z)/2);
@@ -16,9 +16,9 @@ function createRoundSideShot(THREE,players,aspect,landscapePoints=null){
  }
  const normalFov=Math.max(narrow?56:39,Math.min(100,Math.atan(tan)*360/Math.PI));
  if(aspect>1&&landscapePoints?.length){
-  const shift=landscapeCombatTargetY(landscapePoints)-target.y;
+  const shift=landscapeCombatTargetY(landscapePoints,topLimit)-target.y;
   target.y+=shift;position.y+=shift;
-  return {position,target,fov:landscapeCombatFov(THREE,position,target,aspect,landscapePoints,normalFov)};
+  return {position,target,fov:landscapeCombatFov(THREE,position,target,aspect,landscapePoints,normalFov,topLimit)};
  }
  return {position,target,fov:normalFov};
 }
@@ -26,19 +26,33 @@ function createRoundSideShot(THREE,players,aspect,landscapePoints=null){
 // animated fighter silhouettes. Reserve the HUD at the top and a thin
 // floor margin so a jump, spread-out fighters or a tall crown stays visible.
 const LANDSCAPE_FIGHT_ZOOM=1.70;
-function landscapeCombatTargetY(points){
+// Manual fight dolly may reach half the previous 3.0 minimum. The
+// automatic lens is fitted at the round's default distance, not the
+// current dolly distance, so it cannot cancel an intentional pinch.
+const FIGHT_MIN_DISTANCE=1.50;
+function fightLensReferencePosition(position,target,referenceDistance){
+ const v=position.clone().sub(target);
+ if(Number.isFinite(referenceDistance)&&referenceDistance>0&&v.lengthSq()>1e-8)v.setLength(referenceDistance);
+ return v.add(target);
+}
+function landscapeFightTopLimit(height){
+ // The compact utility row is now above the health meters. Leave room
+ // for both rows on short landscape phones, without wasting desktop space.
+ return Number.isFinite(height)&&height>0?Math.max(.44,Math.min(.80,1-152/height)):.80;
+}
+function landscapeCombatTargetY(points,topLimit=.80){
  let lo=Infinity,hi=-Infinity;
  for(const p of points){lo=Math.min(lo,p.y);hi=Math.max(hi,p.y)}
- return Number.isFinite(lo+hi)?(lo+hi)/2+(hi-lo)*.045:1.18;
+ return Number.isFinite(lo+hi)?lo+(hi-lo)*(.95/(.95+topLimit)):1.18;
 }
-function landscapeCombatFov(THREE,position,target,aspect,points,normalFov){
+function landscapeCombatFov(THREE,position,target,aspect,points,normalFov,topLimit=.80){
  const v=position.clone().sub(target),dist=v.length();v.normalize();
  const right=new THREE.Vector3(0,1,0).cross(v).normalize(),up=v.clone().cross(right);
  const q=new THREE.Vector3();let fitTan=0;
  for(const p of points){
   q.copy(p).sub(target);const depth=Math.max(.35,dist-q.dot(v)),y=q.dot(up);
   fitTan=Math.max(fitTan,Math.abs(q.dot(right))/depth/aspect/.92,
-   Math.abs(y)/depth/(y>=0?.80:.95));
+   Math.abs(y)/depth/(y>=0?topLimit:.95));
  }
  const desiredTan=Math.tan(normalFov*Math.PI/360)/LANDSCAPE_FIGHT_ZOOM;
  return Math.max(18,Math.min(110,Math.atan(Math.max(desiredTan,fitTan*1.045))*360/Math.PI));

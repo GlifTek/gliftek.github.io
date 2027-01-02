@@ -404,8 +404,9 @@ function updateTitanWhoosh(time){
 
 const closedHandMatIndex=10;
 function initRenderer(){renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.65));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;scene=new THREE.Scene();scene.background=new THREE.Color(0x9c967e);scene.fog=new THREE.FogExp2(0xa4a18a,.026);camera=new THREE.PerspectiveCamera(35,1,.05,40);controls=new OrbitControls(camera,canvas);controls.enableDamping=true;controls.dampingFactor=.10;controls.enablePan=false;controls.minDistance=1.45;controls.maxDistance=4.5;controls.minPolarAngle=.20;controls.maxPolarAngle=Math.PI/2-.025;controls.rotateSpeed=.8;controls.zoomSpeed=.9;controls.target.set(0,.62,.04);camera.position.set(1.14,1.22,3.0);baseDistance=camera.position.distanceTo(controls.target);targetNow.copy(controls.target);controls.update();controls.addEventListener('start',()=>{userCamera=true;arcCameraManual=true;arcCameraAngle=null});controls.addEventListener('end',()=>{baseDistance=clamp(camera.position.distanceTo(controls.target),controls.minDistance,controls.maxDistance);userCamera=false;lastCameraInput=performance.now()});window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);resize();dojo();scene.add(worldRoot);bladeGroup=new THREE.Group();bladeGroup.visible=false;worldRoot.add(bladeGroup);for(let i=0;i<10;i++){let b=bladeMesh();bladeGroup.add(b);bladeObjects.push(b)}createArcTorrent();createTitanWhoosh()}
-let userCamera=false,lastCameraInput=0;
-function resize(){if(!renderer)return;const rect=arena.getBoundingClientRect();const w=Math.max(1,rect.width),h=Math.max(1,rect.height);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)}
+let userCamera=false,lastCameraInput=0,fightViewportHeight=0;
+let fightCameraReferenceDistance=0,fightCameraRestored=false;
+function resize(){if(!renderer)return;const rect=arena.getBoundingClientRect();const w=Math.max(1,rect.width),h=Math.max(1,rect.height);fightViewportHeight=h;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)}
 function resetCamera(){camera.fov=35;camera.updateProjectionMatrix();controls.minDistance=1.45;controls.maxDistance=4.5;arcCameraManual=false;arcCameraAngle=null;const target=controls.target.clone();const v=new THREE.Vector3(1.14,.60,2.96).normalize();baseDistance=camera.aspect<.8?3.6:3.2;camera.position.copy(target).addScaledVector(v,baseDistance);controls.update();lastCameraInput=performance.now()}
 function orbit(side){temp.copy(camera.position).sub(controls.target).applyAxisAngle(new THREE.Vector3(0,1,0),side*Math.PI/9);camera.position.copy(controls.target).add(temp);controls.update();lastCameraInput=performance.now()}
 function zoom(f){temp.copy(camera.position).sub(controls.target);baseDistance=clamp(temp.length()*f,controls.minDistance,controls.maxDistance);temp.setLength(baseDistance);camera.position.copy(controls.target).add(temp);controls.update();lastCameraInput=performance.now()}
@@ -1239,6 +1240,7 @@ function applyMatchCinematic(s){
  const close=graftVictory&&s.finish.age>=DUEL_FINISH.celebrate+Math.ceil(1.04*DUEL_HZ);
  const a=$('arena');
  a.classList.toggle('match-cinematic',ko);
+ a.classList.toggle('fight-active',s?.phase==='fight');
  a.classList.toggle('graft-victory',graftVictory);
  a.classList.toggle('scion-closeup',close);
  // Only combat controls are kept hidden on the result screen. Rematch and
@@ -1607,9 +1609,10 @@ function landscapeFighterPoints(){
 // Reset the opening angle for every round, including online rematches.
 function vRoundCamera(s,animated=false){
  const points=animated&&camera.aspect>1?landscapeFighterPoints():null;
- const frame=createRoundSideShot(THREE,s.players,camera.aspect,points);
+ const frame=createRoundSideShot(THREE,s.players,camera.aspect,points,landscapeFightTopLimit(fightViewportHeight));
+ fightCameraReferenceDistance=frame.position.distanceTo(frame.target);fightCameraRestored=false;
  controls.enabled=true;controls.enableDamping=false;controls.update();
- controls.minDistance=3.0;controls.maxDistance=6.1;
+ controls.minDistance=FIGHT_MIN_DISTANCE;controls.maxDistance=6.1;
  controls.target.copy(frame.target);camera.position.copy(frame.position);
  camera.fov=frame.fov;camera.updateProjectionMatrix();controls.update();controls.enableDamping=true;
  camera.updateMatrixWorld(true);
@@ -1646,6 +1649,15 @@ function vCamera(s,dt){
   camera.position.copy(shot.position);controls.target.copy(shot.target);
   camera.fov=shot.fov;camera.updateProjectionMatrix();camera.lookAt(shot.target);camera.updateMatrixWorld(true);return;
  }
+ // A deliberate manual close-up is for active combat only. Restore the
+ // normal opening dolly once on KO, so the cinematic starts with room.
+ if(s.finish&&!fightCameraRestored){
+  fightCameraRestored=true;
+  if(camera.position.distanceTo(controls.target)<fightCameraReferenceDistance){
+   camera.position.copy(fightLensReferencePosition(camera.position,controls.target,fightCameraReferenceDistance));
+   camera.lookAt(controls.target);camera.updateMatrixWorld(true);
+  }
+ }
  if(s.finish?.defeated.graft&&!s.finish.defeated.iap){ambushCloseShot=null;vGraftKOCamera(s);return}
  if(vAmbushCloseCamera(s,dt))return;
  const a=s.players.iap,b=s.players.graft,shoot=!!(s.ambush||s.finish);
@@ -1659,9 +1671,13 @@ function vCamera(s,dt){
  const high=Math.max(iapTop,graftTop,2.58);
  const mid=shoot?new THREE.Vector3((worldRoot.position.x+graftRoot.position.x)/2,Math.max(1.08,high*.48),(worldRoot.position.z+graftRoot.position.z)/2):new THREE.Vector3((a.x+b.x)/2,1.18,(a.z+b.z)/2);
  const landscapePoints=camera.aspect>1&&!s.finish?landscapeFighterPoints():null;
- if(landscapePoints?.length)mid.y=landscapeCombatTargetY(landscapePoints);
+ const topLimit=landscapeFightTopLimit(fightViewportHeight);
+ if(landscapePoints?.length)mid.y=landscapeCombatTargetY(landscapePoints,topLimit);
  const shift=mid.clone().sub(controls.target).multiplyScalar(1-Math.exp(-dt*5));controls.target.add(shift);camera.position.add(shift);
- const diff=camera.position.clone().sub(controls.target),dist=diff.length(),v=diff.normalize(),r=new THREE.Vector3(0,1,0).cross(v).normalize(),up=v.clone().cross(r).normalize();
+ // Keep the automatic lens at its reference dolly during live combat.
+ // The real camera stays where the player's pinch/scroll placed it.
+ const fitPosition=s.phase==='fight'?fightLensReferencePosition(camera.position,controls.target,fightCameraReferenceDistance):camera.position;
+ const diff=fitPosition.clone().sub(controls.target),dist=diff.length(),v=diff.normalize(),r=new THREE.Vector3(0,1,0).cross(v).normalize(),up=v.clone().cross(r).normalize();
  let tan=0;for(const p of [a,b])for(const x of [-.66,.66])for(const z of [-.51,.51])for(const y of [0,p.id==='graft'?graftTop:Math.max(1.92,iapTop)]){
   const root=shoot?(p.id==='graft'?graftRoot.position:worldRoot.position):p;
   const q=new THREE.Vector3(root.x+x,y,root.z+z).sub(controls.target),d=Math.max(.7,dist-q.dot(v));tan=Math.max(tan,Math.abs(q.dot(r))/d/Math.max(.35,camera.aspect)/.81,Math.abs(q.dot(up))/d/.74);
@@ -1670,7 +1686,7 @@ function vCamera(s,dt){
   q.sub(controls.target);const d=Math.max(.7,dist-q.dot(v));tan=Math.max(tan,Math.abs(q.dot(r))/d/Math.max(.35,camera.aspect)/.71,Math.abs(q.dot(up))/d/.74);
  }}
  const normalFov=duelLimit(Math.max(camera.aspect<.85?56:39,Math.atan(tan)*360/Math.PI),38,100);
- const fov=landscapePoints?.length?landscapeCombatFov(THREE,camera.position,controls.target,camera.aspect,landscapePoints,normalFov):normalFov;
+ const fov=landscapePoints?.length?landscapeCombatFov(THREE,fitPosition,controls.target,camera.aspect,landscapePoints,normalFov,topLimit):normalFov;
  // Widen immediately when an attack or retreat requires extra space;
  // ease back into the larger close-up. Portrait and KO retain their old lens.
  camera.fov=landscapePoints?.length&&fov>camera.fov?fov:camera.fov+(fov-camera.fov)*(1-Math.exp(-dt*5));
