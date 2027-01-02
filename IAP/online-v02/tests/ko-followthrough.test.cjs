@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const read=f=>fs.readFileSync(path.join(__dirname,'../scripts/',f),'utf8');
 const client=vm.runInNewContext(read('combat.js')+'\n;({createDuelEngine,DUEL_MOVES,DUEL_FINISH,DUEL_HZ,validateDuelSnapshot,interpolateDuel})');
 const server=require('../server/engine.cjs'),step=(e,n)=>{for(let i=0;i<n;i++)e.step()};
-function lethal(engine,id,move){const e=engine.createDuelEngine({practiceFighter:id});step(e,180);const loser=id==='iap'?'graft':'iap';e.state.players[loser].hp=1;assert(e.attack(id,move));for(let k=0;k<450&&e.state.phase==='fight';k++)e.step();assert.equal(e.state.phase,'knockout');return e;}
+function lethal(engine,id,move){const e=engine.createDuelEngine({practiceFighter:id});step(e,180);const loser=id==='iap'?'graft':'iap';e.state.players[loser].hp=1;/* Stage the lethal contact at the old in-range spacing. */e.state.players[id].x=e.state.players[loser].x+(id==='iap'?-1.1:1.1);assert(e.attack(id,move));for(let k=0;k<450&&e.state.phase==='fight';k++)e.step();assert.equal(e.state.phase,'knockout');return e;}
 for(const id of ['iap','graft'])for(const [move,d] of Object.entries(client.DUEL_MOVES[id])){
  if(move==='ambush')continue;
  test(id+' '+move+': lethal strike continues original animation, then idle, with no further damage',()=>{

@@ -87,14 +87,14 @@ test('browser and server engines agree on every synchronized step',()=>{
 test('server/client finish phase and event stream match through both fighters’ KO',()=>{
  for(const fighter of ['iap','graft']){
   const a=api.createDuelEngine({practiceFighter:fighter}),b=server.createDuelEngine({practiceFighter:fighter});
-  for(const e of [a,b]){step(e,180);e.state.players[fighter==='iap'?'graft':'iap'].hp=5;e.attack(fighter,fighter==='iap'?'kick':'twig')}
+  for(const e of [a,b]){step(e,180);const target=e.state.players[fighter==='iap'?'graft':'iap'];target.hp=5;e.state.players[fighter].x=target.x+(fighter==='iap'?-1.1:1.1);e.attack(fighter,fighter==='iap'?'kick':'twig')}
   for(let i=0;i<650;i++){a.step();b.step();assert.equal(JSON.stringify(a.state),JSON.stringify(b.state));assert(api.validateDuelSnapshot(a.snapshot()))}
   assert.equal(a.state.phase,'over');assert.equal(a.state.winner,fighter);
  }
 });
 
 test('Victory lasts exactly three times the original 132-tick celebration',()=>{
- const e=start(); e.state.players.graft.hp=5; e.attack('iap','kick'); until(e,s=>s.phase==='knockout');
+ const e=start(); e.state.players.graft.hp=5; e.state.players.iap.x=e.state.players.graft.x-1.1; e.attack('iap','kick'); until(e,s=>s.phase==='knockout');
  until(e,s=>s.finish.age===api.DUEL_FINISH.celebrate);assert.equal(e.state.phase,'knockout');
  assert.equal(api.DUEL_FINISH.end-api.DUEL_FINISH.celebrate,396);
  step(e,395);assert.equal(e.state.phase,'knockout');step(e,1);assert.equal(e.state.phase,'over');

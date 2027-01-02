@@ -603,6 +603,7 @@ const GD=new THREE.Vector3(.8299025,0,.5514424).normalize();
 const GV=(x,y,z)=>new THREE.Vector3(x,y,z);
 const graftRoot=new THREE.Group();graftRoot.name='GRAFT • The Orchard Keeper';
 let graftRig=null,graftMeshes=[],graftAction=null,graftQueue=null,graftIdle=0,graftRecoil=0,graftImpactSerial=0;
+let graftIdleVersion='mocap';
 let graftShock=0,graftShockClock=0,graftShockSoundAt=-Infinity;
 let graftEyelids=[],graftBlinkAmount=0,graftScionBlinkAmount=0;
 let duelControl='select',graftRecoilAmt=0,pickerMode='practice';
@@ -928,10 +929,26 @@ function gPose(dt){
   goal(0,GV(.63,.58,.20+.20*bow),GV(.77,.95,.03+.1*bow),GV(.06,-.93,.38),.21,fold);
  }
  const stepping=duelControl==='versus'?versusGraftStep:0;
+ // The second guard idle uses the sampled ACCAD motion; retain the original
+ // calibrated attack, walking, restraint and cinematic poses unchanged.
+ const mocap=!now&&!ambushGraft&&!graftBloom&&!graftFinish&&graftRecoil<=.01&&graftShock<=.02&&stepping<.1&&graftIdleVersion==='mocap'&&typeof sampleGraftIdleV2==='function'?sampleGraftIdleV2(graftIdle):null;
+ if(mocap){
+  crouch=.052-mocap[1];lean=.030+mocap[6];twist=.034+mocap[7];headPitch=-.018+mocap[9];
+  headYaw=mocap[10];
+  for(let i=0;i<R.arms.length;i++){const a=R.arms[i],g=armGoals[i],h=12+3*i,e=18+3*i;
+   g.w.set(a.s*(a.s===1?.505:.510)+mocap[h],(a.s===1?1.045:1.105)+mocap[h+1],(a.s===1?.550:.495)+mocap[h+2]);
+   g.pole.add(GV(mocap[e],mocap[e+1],mocap[e+2]));
+  }
+ }
  graftRoot.updateMatrixWorld(true);
  for(let i=0;i<R.all.length;i++){let b=R.all[i];b.position.copy(R.rest[i]);b.quaternion.identity();b.scale.setScalar(1)}
  R.pelvis.position.y-=crouch;R.pelvis.position.z+=.045*lean;
  R.pelvis.rotation.set(ko?-.30*ko.arch:0,ko?0:.018*Math.sin(phase),ko?0:.009*breath);R.chest.rotation.set(lean,twist,ko?0:.016*Math.sin(phase*.85));R.head.rotation.set(headPitch,headYaw*.45,ko?0:-.012*Math.sin(phase));
+ if(mocap){
+  R.pelvis.position.x+=mocap[0];R.pelvis.position.z+=mocap[2];
+  R.pelvis.rotation.set(mocap[3],mocap[4],mocap[5]);
+  R.chest.rotation.z=mocap[8];R.head.rotation.y=mocap[10];R.head.rotation.z=mocap[11];
+ }
  R.neck.rotation.set(neckPitch,headYaw,ko?0:.08*Math.sin(phase*.8));R.scion.rotation.set(ko?-.22*ko.arch:graftTaunt?-(lean+headPitch+neckPitch)+.035*graftTaunt.jaw:-neckPitch*.18,graftTaunt?headYaw*.86:-headYaw*.4,ko?0:.065*Math.sin(phase*1.1+.6));
  R.by['Branch L'].rotation.set(branch*.28,branch*.34,.06*Math.sin(phase*2)-branch*.34);
  R.by['Branch R'].rotation.set(-branch*.18,-branch*.29,-.06*Math.sin(phase*1.8)+branch*.38);
@@ -940,7 +957,8 @@ function gPose(dt){
    const end=L.restA.clone();const step=Math.max(0,Math.sin((duelControl==='versus'?versusGraftPhase:graftIdle*17)+(L.s===1?0:Math.PI)))*stepping;
    end.y+=.075*step;end.z-=.11*step;
    if(ko){end.x+=L.s*.08*ko.land;end.y+=.09*ko.arch;end.z-=.17*ko.arch;end.z+=.04*ko.land}
-   solveChain(L.hip,L.knee,L.ankle,end,L.pole);
+   const pole=mocap?L.pole.clone().add(GV(...mocap.slice(L.s===1?24:27,L.s===1?27:30))):L.pole;
+   solveChain(L.hip,L.knee,L.ankle,end,pole);
    setWorldHand(L.ankle,new THREE.Quaternion().setFromAxisAngle(GV(1,0,0),-.12*step));
  }
  for(let i=0;i<R.arms.length;i++){
@@ -1034,7 +1052,7 @@ function showGraftState(){
  const name=graftAction?.name,active=!!name;
  document.querySelector('.state-box').classList.toggle('active',active);
  $('state-label').textContent=name?graftDefs[name].name:'GRAFT ready';
- $('state-sub').textContent=name?graftDefs[name].desc:'Rootstock & Scion idle';
+ $('state-sub').textContent=name?graftDefs[name].desc:(graftIdleVersion==='mocap'?'ACCAD motion-capture idle':'Rootstock & Scion original idle');
  $('state-progress-fill').style.width=(name?graftAction.time/graftDefs[name].duration*100:(graftIdle%3)/3*100)+'%';
  $('queued').hidden=!graftQueue;$('queued').textContent=graftQueue?'Next: '+graftDefs[graftQueue].name:'';
  gbuttons.forEach(b=>{b.classList.toggle('selected',b.dataset.graft===name);b.classList.toggle('queued',b.dataset.graft===graftQueue);b.setAttribute('aria-pressed',String(b.dataset.graft===name))});
@@ -1105,6 +1123,7 @@ function selectFighter(w){
  graftRoot.position.set(0,.0004,0);graftRoot.rotation.y=Math.atan2(GD.x,GD.z);graftIdle=0;gPose(0);
  $('chooser').hidden=true;$('change-fighter').hidden=false;document.querySelector('.state-box').hidden=false;document.querySelector('.lower-ui').hidden=false;
  $('iap-actions').hidden=w!=='iap';$('graft-actions').hidden=w!=='graft';
+ $('graft-idle-mode').hidden=w!=='graft';
  $('brand-mark').textContent=w==='iap'?'IAP':'GRAFT';$('brand-sub').textContent=w==='iap'?'Intelligent Alien Pachyderm':'The Orchard Keeper • by David';
  if(w==='graft'){showGraftState();graftResetCamera()}else{setState('idle');controls.target.set(0,.62,.04);resetCamera()}
 }
@@ -1123,6 +1142,13 @@ $('mode-preview').addEventListener('click',()=>setPickerMode('preview'));
 $('choose-iap').addEventListener('click',()=>chooseFighter('iap'));
 $('choose-graft').addEventListener('click',()=>chooseFighter('graft'));
 $('change-fighter').addEventListener('click',showSelection);
+$('graft-idle-mode').addEventListener('click',()=>{
+ if(duelControl!=='graft')return;
+ graftIdleVersion=graftIdleVersion==='mocap'?'original':'mocap';
+ $('graft-idle-mode').textContent=graftIdleVersion==='mocap'?'Idle: Mocap':'Idle: Original';
+ $('graft-idle-mode').setAttribute('aria-pressed',String(graftIdleVersion==='mocap'));
+ showGraftState();
+});
 
 // GRAFT uses the same orbit controls as IAP, with framing adjusted for his
 // 2.6 metre height and branch effects. No camera control panel is displayed.

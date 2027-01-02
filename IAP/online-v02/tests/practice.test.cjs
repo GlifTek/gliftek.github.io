@@ -9,6 +9,9 @@ const { createDuelEngine, DUEL_MOVES, DUEL_HZ, duelOther, validateDuelSnapshot }
   vm.runInNewContext(source + '\n;({ createDuelEngine, DUEL_MOVES, DUEL_HZ, duelOther, validateDuelSnapshot })');
 
 const tick = (engine, count) => { for (let i = 0; i < count; i++) engine.step(); };
+const approach = (e, own) => {
+  e.setInput(own,{x:own==='iap'?1:-1});tick(e,50);e.setInput(own,null);tick(e,15);
+};
 const fight = engine => { tick(engine, 3 * DUEL_HZ); assert.equal(engine.state.phase, 'fight'); };
 for (const own of ['iap', 'graft']) {
   const target = duelOther(own);
@@ -18,6 +21,7 @@ for (const own of ['iap', 'graft']) {
       fight(e);
       const t = e.state.players[target], p = e.state.players[own];
       const anchor = [t.x, t.z];
+      approach(e,own);
       e.setInput(target, {x: 1, z: 1, guard: true});
       assert.equal(e.attack(target, Object.keys(DUEL_MOVES[target])[0]), false);
       assert.equal(e.attack(own, move), true);
@@ -51,12 +55,13 @@ for (const own of ['iap', 'graft']) {
     assert.equal(t.hp, 100);
     assert.deepEqual([t.x, t.z], anchor);
     assert.equal(e.state.remaining, 90 * DUEL_HZ);
-    // Reset puts the fighters back in range. No timer ends training.
+    // Reset restores the new wider starting positions. No timer ends training.
     e.newRound();
     fight(e);
     tick(e, 100 * DUEL_HZ);
     assert.equal(e.state.phase, 'fight');
     assert.equal(e.state.players[target].hp, 100);
+    approach(e,own);
     for (let i = 0; i < 20 && e.state.phase === 'fight'; i++) {
       assert.equal(e.attack(own, shortMove), true);
       tick(e, Math.ceil(DUEL_MOVES[own][shortMove].duration * DUEL_HZ) + 30);
@@ -77,8 +82,8 @@ for (const own of ['iap', 'graft']) {
 test('normal versus still permits both players and decrements its timer', () => {
   const e = createDuelEngine();
   fight(e);
-  assert.equal(e.state.players.iap.x, -1.12);
-  assert.equal(e.state.players.graft.x, 1.12);
+  assert.equal(e.state.players.iap.x, -1.47);
+  assert.equal(e.state.players.graft.x, 1.47);
   assert.equal(e.attack('iap', 'beam'), true);
   assert.equal(e.attack('graft', 'thorn'), true);
   tick(e, 1);

@@ -57,7 +57,7 @@ test('coil centerlines contract and head pressure keeps growing past the old thr
  }
 });
 function lethal(hp,move='bloom',hold=true){
- const e=api.createDuelEngine({practiceFighter:'graft'});step(e,180);e.state.players.iap.hp=hp;e.setInput('graft',{special:hold});assert(e.attack('graft',move));for(let k=0;k<1100&&e.state.phase==='fight';k++)e.step();
+ const e=api.createDuelEngine({practiceFighter:'graft'});step(e,180);e.state.players.iap.hp=hp;e.state.players.graft.x=e.state.players.iap.x+1.1;e.setInput('graft',{special:hold});assert(e.attack('graft',move));for(let k=0;k<1100&&e.state.phase==='fight';k++)e.step();
  assert.equal(e.state.phase,'knockout');return e.snapshot();
 }
 test('lethal held and initial root strikes select the unique POP, other moves retain normal KO',()=>{

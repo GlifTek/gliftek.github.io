@@ -44,7 +44,8 @@ function createDuelEngine({practiceFighter=null}={}){
  function newRound(){
   round++;commands.iap=commands.graft=null;input.iap=duelCleanInput(null);input.graft=duelCleanInput(null);
   const make=(id,x,yaw)=>({id,x,z:0,yaw,hp:100,vx:0,vz:0,guard:false,stun:0,move:null,moveTick:0,moveId:0,hit:false,flash:0,step:0});
-  const startDistance=practice ? .55 : 1.12;
+  // Add one walking step on either side of the center (two total).
+  const startDistance=practice ? .90 : 1.47;
   S={v:DUEL_VER,round,tick:0,phase:'countdown',count:180,remaining:90*DUEL_HZ,winner:null,ambush:null,bloom:null,finish:null,players:{iap:make('iap',-startDistance,Math.PI/2),graft:make('graft',startDistance,-Math.PI/2)},events:[]};
   return S;
  }

@@ -59,7 +59,7 @@ kbd{position:absolute;right:7px;top:6px;font-family:inherit;font-size:10px;color
 #loading{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 43%,#34452f,#101811 68%);transition:opacity .4s}
 #loading.done{opacity:0;pointer-events:none}
 .load-inner{width:min(320px,80vw);text-align:center}
-.mark{font-size:60px;letter-spacing:-.07em;font-weight:850;line-height:1;color:#e4e9d2}
+.mark{font-size:clamp(36px,10vw,60px);letter-spacing:-.07em;font-weight:850;line-height:1;color:#e4e9d2}
 .mark span{color:var(--green)}
 .load-title{font-weight:600;font-size:20px;margin:16px 0 25px}
 .load-track{height:4px;background:#b9cbb52c;border-radius:4px;overflow:hidden}
@@ -406,3 +406,5 @@ body:is([data-fighter="iap"],[data-fighter="graft"]) .brand-mark,#result-title{
 #arena.fight-active .topbar .small-btn{opacity:.60}
 #arena.fight-active #match-controls button:disabled{opacity:.30}
 #arena.fight-active #match-controls .vpaneltitle>span{opacity:.60}
+
+#graft-idle-mode{margin-top:9px;font:inherit;font-size:12px;color:#e4e9d2;border:1px solid #739d80;background:#173323;padding:6px 9px;border-radius:4px;cursor:pointer}

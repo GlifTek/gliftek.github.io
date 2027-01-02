@@ -7,12 +7,12 @@
 <title>Combat Dojo — IAP &amp; GRAFT</title>
 <link rel="canonical" href="https://gliftek.com/IAP/">
 <link rel="preload" href="online-v02/fonts/gliftek-victory.woff?v=arcade-hud2" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="online-v02/styles/dojo.css?v=fight-opacity40">
+<link rel="stylesheet" href="online-v02/styles/dojo.css?v=lots-o-fun1">
 </head>
 <body data-fighter="select" data-entered="false">
 <main id="arena" aria-label="Character training dojo">
   <canvas id="view" aria-label="Interactive three-dimensional Japanese dojo. Drag to orbit the character, scroll or pinch to zoom."></canvas>
-  <div id="loading" role="status"><div class="load-inner"><div class="mark">IAP<span>·</span></div><div class="load-title">Preparing the dojo</div><div class="load-track"><div id="load-fill"></div></div><div id="load-text">Starting the game…</div></div></div>
+  <div id="loading" role="status"><div class="load-inner"><div class="mark">Lots o' Fun!</div><div class="load-title">Preparing the dojo</div><div class="load-track"><div id="load-fill"></div></div><div id="load-text">Starting the game…</div></div></div>
   <section id="entry-screen" aria-labelledby="entry-title" hidden>
     <div class="entry-inner">
       <h2 id="entry-title">Combat Dojo</h2>
@@ -28,7 +28,7 @@
       <button class="small-btn" id="fullscreen" title="Fullscreen" aria-label="Enter fullscreen"><svg id="full-icon" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg><span id="full-label">Fullscreen</span></button>
     </div>
   </header>
-  <aside class="state-box" aria-live="polite" hidden><div class="state-line"><span class="state-dot"></span><span id="state-label">Combat ready</span></div><div id="state-sub">Breathing loop</div><div class="state-progress"><div id="state-progress-fill"></div></div><div id="queued" hidden></div></aside>
+  <aside class="state-box" aria-live="polite" hidden><div class="state-line"><span class="state-dot"></span><span id="state-label">Combat ready</span></div><div id="state-sub">Breathing loop</div><div class="state-progress"><div id="state-progress-fill"></div></div><div id="queued" hidden></div><button id="graft-idle-mode" type="button" aria-pressed="true" hidden>Idle: Mocap</button></aside>
   <div class="lower-ui" hidden>
     <section class="actions" id="iap-actions" aria-label="IAP combat animation controls">
       <button data-action="beam" class="action power" aria-pressed="false"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="M4 16h5m1 0L28 5M10 16l18 11M13 15l5-4-1 5 8-3-3 6 6-1M4 10l4 3-4 4 4 5"/><circle cx="10" cy="16" r="2"/></svg></span><span class="action-text"><b>Arc Torrent</b><small>Electric beam</small></span><kbd>1</kbd></button>
@@ -72,12 +72,13 @@
   <div id="error" role="alert" hidden><h2>Unable to start the dojo</h2><p id="error-text" style="overflow-wrap:anywhere"></p><button onclick="location.reload()">Try again</button></div>
 </main>
 <script defer src="online-v02/scripts/three-orbit.js"></script>
-<script defer src="online-v02/scripts/combat.js?v=ko-followthrough1"></script>
+<script defer src="online-v02/scripts/combat.js?v=two-steps1"></script>
 <script defer src="online-v02/scripts/ambush-poses.js?v=visible-roll5"></script>
 <script defer src="online-v02/scripts/ko-presentation.js?v=fight-pinch-ghost1"></script>
 <script defer src="online-v02/scripts/graft-presentation.js?v=graft-winner-top1"></script>
 <script defer src="online-v02/scripts/arc-contact.js?v=arc-surface1"></script>
-<script defer src="online-v02/scripts/dojo.js?v=fight-pinch-ghost1"></script>
+<script defer src="online-v02/scripts/graft-idle-v2.js?v=accad1"></script>
+<script defer src="online-v02/scripts/dojo.js?v=lots-o-fun1"></script>
 </body>
 </html>
 
