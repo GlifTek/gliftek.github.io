@@ -1,6 +1,6 @@
 // Shared, serializable 60 Hz combat simulation. This is a provisional ruleset:
 // damage, hit windows, ranges and movement values can all be replaced later.
-const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=9;
+const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=10;
 // Each beat is authoritative, shared by local practice and the network simulation.
 const DUEL_AMBUSH={climb:102,anticipate:90,bitePeriod:34,biteContact:19,release:40,counter:56};
 const DUEL_BLOOM={minimum:24,pulse:42,release:34,inflate:180};
@@ -13,7 +13,8 @@ const DUEL_MOVES={
   flip:    {duration:2.50,hit:[1.45,1.97],range:1.47,cone:.81,damage:19,stun:.36,knock:.28,dash:.52},
   uppercut:{duration:3.6667,hit:[1.26,1.73],range:1.43,cone:.73,damage:21,stun:.43,knock:.32},
   ambush:  {duration:7.2,hit:[1.5,5.5],range:6.0,cone:Math.PI,damage:6,stun:.25,knock:0},
-  quickkick:{duration:.30,hit:[.016,.075],range:1.48,cone:.75,damage:5,stun:.10,knock:.035}
+  quickkick:{duration:.30,hit:[.016,.075],range:1.48,cone:.75,damage:5,stun:.10,knock:.035},
+  quickpunch:{duration:.30,hit:[.016,.075],range:1.43,cone:.73,damage:5,stun:.10,knock:.035}
  },
  graft:{
   twig:   {duration:.95,hit:[.28,.37],range:1.21,cone:.67,damage:7,stun:.17,knock:.10},
@@ -27,9 +28,10 @@ const DUEL_MOVES={
 };
 const duelLimit=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const duelEase=v=>{v=duelLimit(v,0,1);return v*v*(3-2*v)};
+const duelIsQuick=m=>m==='quickkick'||m==='quickpunch';
 const duelOther=id=>id==='iap'?'graft':'iap';
 const duelName=id=>id==='iap'?'IAP':'GRAFT';
-const duelMoveName=(id,m)=>({beam:'Arc Torrent',kick:'Whiplash',quickkick:'Quick Kick',flip:'Razor Cyclone',uppercut:'Titan Uppercut',ambush:'Scion Ambush',twig:'Twig Jab',thorn:'Thorn Reach',crown:'Crown Whip',snare:'Root Snare',slam:'Orchard Slam',harvest:'Harvest',bloom:'Full Bloom'}[m]||'Ready');
+const duelMoveName=(id,m)=>({beam:'Arc Torrent',kick:'Whiplash',quickkick:'Quick Kick',quickpunch:'Quick Punch',flip:'Razor Cyclone',uppercut:'Titan Uppercut',ambush:'Scion Ambush',twig:'Twig Jab',thorn:'Thorn Reach',crown:'Crown Whip',snare:'Root Snare',slam:'Orchard Slam',harvest:'Harvest',bloom:'Full Bloom'}[m]||'Ready');
 function duelCleanInput(v){
  const x=typeof v?.x==='number'&&Number.isFinite(v.x)?duelLimit(v.x,-1,1):0;
  const z=typeof v?.z==='number'&&Number.isFinite(v.z)?duelLimit(v.z,-1,1):0;
@@ -57,7 +59,7 @@ function createDuelEngine({practiceFighter=null}={}){
   // Quick B accepts one buffered re-tap during recovery, never an unlimited
   // queue, and never restarts mid-air or overrides another power.
   const p=S.players[id];if(p.guard||p.stun>0||commands[id]||input[id].guard)return false;
-  if(p.move&&!(p.move==='quickkick'&&m==='quickkick'))return false;
+  if(p.move&&!(duelIsQuick(p.move)&&duelIsQuick(m)))return false;
   commands[id]=m;return true;
  }
  function clearMoves(){for(const p of Object.values(S.players)){p.move=null;p.moveTick=0;p.guard=false;p.vx=p.vz=0;p.stun=0}}
@@ -260,7 +262,7 @@ function createDuelEngine({practiceFighter=null}={}){
    p.guard=!p.move&&!p.stun&&i.guard;
    if(commands[id]){
     const m=commands[id];
-    const wait=m==='quickkick'&&p.move==='quickkick'&&!i.guard&&!p.stun;
+    const wait=duelIsQuick(m)&&duelIsQuick(p.move)&&!i.guard&&!p.stun;
     if(!wait){
      commands[id]=null;
      if(!p.move&&!p.guard&&!p.stun){p.move=m;p.moveTick=0;p.moveId=++serial;p.hit=false;p.vx=p.vz=0}
@@ -275,7 +277,7 @@ function createDuelEngine({practiceFighter=null}={}){
      p.x+=Math.sin(p.yaw)*d.dash*(b-a);p.z+=Math.cos(p.yaw)*d.dash*(b-a);
     }
    }else if(!p.stun){
-    const speed=(id==='iap'?1.42:1.13)*(p.guard?.35:1),a=.29;
+    const speed=(id==='iap'?1.42:1.13)*1.25*(p.guard?.35:1),a=.29;
     p.vx+=(i.x*speed-p.vx)*a;p.vz+=(i.z*speed-p.vz)*a;
     p.x+=p.vx*DUEL_DT;p.z+=p.vz*DUEL_DT;
    }else{p.vx*=.82;p.vz*=.82;p.x+=p.vx*DUEL_DT;p.z+=p.vz*DUEL_DT}

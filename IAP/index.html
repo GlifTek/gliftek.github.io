@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#141915">
-<title>Combat Dojo — IAP &amp; GRAFT</title>
+<title>Lots o' Fun — IAP &amp; GRAFT</title>
 <link rel="canonical" href="https://gliftek.com/IAP/">
 <link rel="preload" href="online-v02/fonts/gliftek-victory.woff?v=arcade-hud2" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="online-v02/styles/dojo.css?v=quick-kick1">
+<link rel="stylesheet" href="online-v02/styles/dojo.css?v=thumb-punch1">
 </head>
 <body data-fighter="select" data-entered="false">
 <main id="arena" aria-label="Character training dojo">
@@ -15,12 +15,12 @@
   <div id="loading" role="status"><div class="load-inner"><div class="mark">Lots o' Fun!</div><div class="load-title">Preparing the dojo</div><div class="load-track"><div id="load-fill"></div></div><div id="load-text">Starting the game…</div></div></div>
   <section id="entry-screen" aria-labelledby="entry-title" hidden>
     <div class="entry-inner">
-      <h2 id="entry-title">Combat Dojo</h2>
+      <h2 id="entry-title">Lots o' Fun</h2>
       <button id="enter-dojo" type="button" disabled>Enter Dojo</button>
     </div>
   </section>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark" id="brand-mark">DOJO</span><div><h1>Combat Dojo</h1><span class="brand-sub" id="brand-sub">Choose a fighter</span></div></div>
+    <div class="brand"><span class="brand-mark" id="brand-mark">DOJO</span><div><h1>Lots o' Fun</h1><span class="brand-sub" id="brand-sub">Choose a fighter</span></div></div>
     <div class="tools">
       <button class="small-btn" id="change-fighter" title="Change fighter" aria-label="Change fighter" hidden><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M4 7l4-4M4 7l4 4M20 17l-4-4M20 17l-4 4"/></svg><span>Fighters</span></button>
       <button class="small-btn" id="music" title="Toggle music" aria-label="Toggle music" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/></svg><span>Music</span></button>
@@ -35,7 +35,7 @@
       <button data-action="kick" class="action"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="M5 24c6-1 12-6 14-12m-4-6 3 5 7 1 3-4M10 10l5 4-4 5m8-7L8 27"/></svg></span><span class="action-text"><b>Whiplash</b><small>Roundhouse kick</small></span><kbd>2</kbd></button>
       <button data-action="flip" class="action power"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="M16 4a12 12 0 1 1-12 12M16 4l-2 6 8-3M3 12l4-2 0 5m19 4-2 5 5-1M12 27l-4-3 1 5"/><path d="m13 12 5-2 4 5-3 6-6 1-4-5z"/></svg></span><span class="action-text"><b>Razor Cyclone</b><small>Chainsaw flip</small></span><kbd>3</kbd></button>
       <button data-action="uppercut" class="action power"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="m9 24 3-7-3-3 2-5 4-2 2 2 3-1 3 3-1 5-5 3-2 7zM22 5l3-3m1 9 4-1M5 6l3 3"/></svg></span><span class="action-text"><b>Titan Uppercut</b><small>Power punch</small></span><kbd>4</kbd></button>
-      <button class="action quick-preview" type="button" disabled aria-label="Quick attack A, not assigned"><span class="action-text"><b>A</b><small>Unassigned</small></span></button>
+      <button data-action="quickpunch" class="action quick-preview" type="button" aria-pressed="false"><span class="action-text"><b>A</b><small>Quick Punch</small></span><kbd>F</kbd></button>
       <button data-action="quickkick" class="action quick-preview" type="button" aria-pressed="false"><span class="action-text"><b>B</b><small>Quick Kick</small></span><kbd>B</kbd></button>
     </section>
     <section class="actions" id="graft-actions" aria-label="GRAFT combat animation controls" hidden><button data-graft="twig" class="action " aria-pressed="false"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="M4 20l6-8 7 0 4-4 6 3-2 8-6 4-9-4zM16 12l2 5M20 10l2 6M4 27l7-5"/></svg></span><span class="action-text"><b>Twig Jab</b><small>Long poke</small></span><kbd>1</kbd></button>
@@ -74,14 +74,16 @@
   <div id="error" role="alert" hidden><h2>Unable to start the dojo</h2><p id="error-text" style="overflow-wrap:anywhere"></p><button onclick="location.reload()">Try again</button></div>
 </main>
 <script defer src="online-v02/scripts/three-orbit.js"></script>
-<script defer src="online-v02/scripts/combat.js?v=quick-kick1"></script>
-<script defer src="online-v02/scripts/ambush-poses.js?v=visible-roll5"></script>
+<script defer src="online-v02/scripts/combat.js?v=thumb-punch1"></script>
+<script defer src="online-v02/scripts/ambush-poses.js?v=thumb-punch1"></script>
 <script defer src="online-v02/scripts/ko-presentation.js?v=fight-pinch-ghost1"></script>
 <script defer src="online-v02/scripts/graft-presentation.js?v=graft-winner-top1"></script>
 <script defer src="online-v02/scripts/arc-contact.js?v=arc-surface1"></script>
 <script defer src="online-v02/scripts/graft-idle-v2.js?v=accad1"></script>
 <script defer src="online-v02/scripts/quick-kick.js?v=quick-kick1"></script>
-<script defer src="online-v02/scripts/dojo.js?v=quick-kick1"></script>
+<script defer src="online-v02/scripts/quick-punch.js?v=thumb-punch1"></script>
+<script defer src="online-v02/scripts/thumb-pad.js?v=thumb-punch1"></script>
+<script defer src="online-v02/scripts/dojo.js?v=thumb-punch1"></script>
 </body>
 </html>
 

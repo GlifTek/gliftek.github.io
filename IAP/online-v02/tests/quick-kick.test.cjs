@@ -51,9 +51,9 @@ test('actual Whiplash mesh: full mid-kick right from start, one-third axial exte
  api.sample(quick,.30,pose);assert(pose.every((v,i)=>Math.abs(v-first[i])<.00016));
  console.log('Measured extension factor',ratio.toFixed(3));
 });
-test('A reserved and B dispatched on pointerdown, without changing normal power shortcuts',()=>{
- assert(dojo.includes("b.dataset.vmove=available?'quickkick':'reserved'"));
- assert(dojo.includes("e.preventDefault();vAttack(id,'quickkick')"));
- assert(dojo.includes("filter(m=>m!=='quickkick')[attackIndex]"));
+test('A and B dispatch on pointerdown, without changing the normal power shortcuts',()=>{
+ assert(dojo.includes("b.dataset.vmove=available?move:'reserved'"));
+ assert(dojo.includes("e.preventDefault();vAttack(id,move)"));
+ assert(dojo.includes("filter(m=>!duelIsQuick(m))[attackIndex]"));
  assert(fs.readFileSync(path.join(root,'../index.html'),'utf8').includes('quick-kick.js?v=quick-kick1'));
 });

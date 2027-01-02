@@ -467,6 +467,46 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
   // the ENTIRE character on the stem with this reference, never its neck.
   return V(anchor.x*right.x+anchor.z*fwd.x,anchor.y,anchor.x*right.z+anchor.z*fwd.z);
  }
+ // Quick jab: retarget the saved FBX arm directions to the same calibrated
+ // mesh skin. Axial bone scaling affects length, not girth; the closed fist
+ // uses a separate rigid transform and the two feet stay planted.
+ function renderQuickPunch(out,capture,stretch,blend){
+  const c=chains[0],[a,b,d]=c.j,scale=1+stretch/3;
+  const u=b.clone().sub(a),l=d.clone().sub(b),du=u.clone().normalize(),dl=l.clone().normalize();
+  const sourceU=V(...capture.slice(3,6)),sourceL=V(...capture.slice(6,9));
+  const nextU=du.clone().lerp(sourceU,blend).normalize(),nextL=dl.clone().lerp(sourceL,blend).normalize();
+  const aa=a.clone().addScaledVector(V(...capture.slice(0,3)),.85*blend);
+  const bb=aa.clone().addScaledVector(nextU,u.length()*scale),dd=bb.clone().addScaledVector(nextL,l.length()*scale);
+  const chest=V(capture[9]*.45,0,capture[11]*.45).multiplyScalar(blend);
+  const qTorso=new THREE.Quaternion().setFromAxisAngle(V(0,1,0),capture[12]*.65*blend);
+  const torso=pivotMatrix(torsoPivot,qTorso,chest);
+  // Keep the head aimed at the opponent while the shoulders twist.
+  const headShift=headPivot.clone().applyMatrix4(torso).sub(headPivot);
+  const M=Array.from({length:14},()=>new THREE.Matrix4());
+  M[0].copy(torso);M[1].makeTranslation(headShift.x,headShift.y,headShift.z);
+  for(const j of [5,6,7])M[j].copy(torso);
+  const axial=(oldA,newA,oldDir,newDir)=>{
+   const q=new THREE.Quaternion().setFromUnitVectors(oldDir,newDir),x=oldDir.x,y=oldDir.y,z=oldDir.z,k=scale-1;
+   const S=new THREE.Matrix4().set(1+k*x*x,k*x*y,k*x*z,0,k*x*y,1+k*y*y,k*y*z,0,k*x*z,k*y*z,1+k*z*z,0,0,0,0,1);
+   const T=new THREE.Matrix4().makeRotationFromQuaternion(q).multiply(S);
+   const shift=newA.clone().sub(oldA.clone().applyMatrix4(T));T.setPosition(shift);return T;
+  };
+  M[2].copy(axial(a,aa,du,nextU));M[3].copy(axial(b,bb,dl,nextL));
+  const handRot=new THREE.Quaternion().setFromUnitVectors(dl,nextL);
+  M[4].compose(dd.clone().sub(d.clone().applyQuaternion(handRot)),handRot,unit);
+  const E=M.map(m=>m.elements);
+  for(let i=0;i<n;i++){
+   const o=i*3,x=rest[o],y=rest[o+1],z=rest[o+2];let X=0,Y=0,Z=0;
+   for(let j=0;j<skinStride;j++){
+    const w=weights[i*skinStride+j];if(!w)continue;const m=E[bones[i*skinStride+j]];
+    X+=w*(m[0]*x+m[4]*y+m[8]*z+m[12]);Y+=w*(m[1]*x+m[5]*y+m[9]*z+m[13]);Z+=w*(m[2]*x+m[6]*y+m[10]*z+m[14]);
+   }
+   const planted=1-ease((y-.16)/.13);
+   X=mix(X,x,planted);Y=mix(Y,y,planted);Z=mix(Z,z,planted);
+   out[o]=X*right.x+Z*fwd.x;out[o+1]=Y;out[o+2]=X*right.z+Z*fwd.z;
+  }
+  return {shoulder:aa.toArray(),elbow:bb.toArray(),wrist:dd.toArray(),originalLength:u.length()+l.length(),stretchedLength:aa.distanceTo(bb)+bb.distanceTo(dd)};
+ }
  const canonical=p=>V(p.dot(right),p.y,p.dot(fwd));
  const model=p=>V(p.x*right.x+p.z*fwd.x,p.y,p.x*right.z+p.z*fwd.z);
  const climbAnchor=()=>model(mouth.clone().applyMatrix4(pivotMatrix(headPivot,new THREE.Quaternion().setFromAxisAngle(V(1,0,0),-.14))).applyMatrix4(pivotMatrix(torsoPivot,new THREE.Quaternion().setFromAxisAngle(V(1,0,0),.88),V(0,-.022,.012))));
@@ -532,5 +572,5 @@ function createIAPAmbushRig(THREE, idle, beam, geo, facing, blinkPose=null){
  const headForward=()=>model(V(0,0,1).transformDirection(transforms[1]));
  const headUp=()=>model(V(0,1,0).transformDirection(transforms[1]));
  const headAcross=()=>model(V(1,0,0).transformDirection(transforms[1]));
- return {render,canonical,model,climbAnchor,jointTips,expressionLipPoints,headAcross,headForward,headUp,tauntJointFrame,renderPointHand,renderTauntHand};
+ return {render,renderQuickPunch,canonical,model,climbAnchor,jointTips,expressionLipPoints,headAcross,headForward,headUp,tauntJointFrame,renderPointHand,renderTauntHand};
 }
