@@ -1,6 +1,6 @@
 // Shared, serializable 60 Hz combat simulation. This is a provisional ruleset:
 // damage, hit windows, ranges and movement values can all be replaced later.
-const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=11;
+const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=12;
 // Each beat is authoritative, shared by local practice and the network simulation.
 const DUEL_AMBUSH={climb:102,anticipate:90,bitePeriod:34,biteContact:19,release:40,counter:56};
 const DUEL_BLOOM={minimum:24,pulse:42,release:34,inflate:180};
@@ -26,7 +26,13 @@ const DUEL_MOVES={
   bloom:  {duration:3.5,hit:[1.10,2.40],range:2.20,cone:1.15,damage:24,stun:.40,knock:.36}
  }
 };
-DUEL_MOVES.granny={quickpunch:{...DUEL_MOVES.iap.quickpunch},quickkick:{...DUEL_MOVES.iap.quickkick}};
+DUEL_MOVES.granny={quickpunch:{...DUEL_MOVES.iap.quickpunch},quickkick:{...DUEL_MOVES.iap.quickkick},kick:{...DUEL_MOVES.iap.kick},uppercut:{...DUEL_MOVES.iap.uppercut},
+ backfist:{duration:70/36,hit:[15/36,22/36],range:1.53,cone:.93,damage:16,stun:.30,knock:.18},
+ axekick:{duration:87/30,hit:[51/30,59/30],range:1.54,cone:.85,damage:24,stun:.42,knock:.28},
+ capoeira:{duration:71/30,hit:[22/30,28/30],range:1.60,cone:1.05,damage:22,stun:.36,knock:.25},
+ reversecrescent:{duration:95/30,hit:[41/30,48/30],range:1.70,cone:1.0,damage:25,stun:.44,knock:.30},
+ taunt:{duration:161/30,hit:[0,0],range:0,cone:0,damage:0,stun:0,knock:0}
+};
 const duelCharacter=(s,id)=>s?.players?.[id]?.character||id;
 const duelRoster=(a='iap',b='graft')=>{
  const valid=['iap','graft','granny'];if(!valid.includes(a)||!valid.includes(b)||a===b)return {iap:'iap',graft:'graft'};
@@ -42,7 +48,7 @@ const duelEase=v=>{v=duelLimit(v,0,1);return v*v*(3-2*v)};
 const duelIsQuick=m=>m==='quickkick'||m==='quickpunch';
 const duelOther=id=>id==='iap'?'graft':'iap';
 const duelName=(id,s)=>({iap:'IAP',graft:'GRAFT',granny:'GRANNY CLAWS'}[duelCharacter(s,id)]||'');
-const duelMoveName=(id,m)=>({beam:'Arc Torrent',kick:'Whiplash',quickkick:'Quick Kick',quickpunch:'Quick Punch',flip:'Razor Cyclone',uppercut:'Titan Uppercut',ambush:'Scion Ambush',twig:'Twig Jab',thorn:'Thorn Reach',crown:'Crown Whip',snare:'Root Snare',slam:'Orchard Slam',harvest:'Harvest',bloom:'Full Bloom'}[m]||'Ready');
+const duelMoveName=(id,m)=>({beam:'Arc Torrent',kick:'Whiplash',quickkick:'Quick Kick',quickpunch:'Quick Punch',flip:'Razor Cyclone',uppercut:'Titan Uppercut',ambush:'Scion Ambush',twig:'Twig Jab',thorn:'Thorn Reach',crown:'Crown Whip',snare:'Root Snare',slam:'Orchard Slam',harvest:'Harvest',bloom:'Full Bloom',backfist:'Backfist',axekick:'Axe Kick',capoeira:'Capoeira',reversecrescent:'Reverse Spin Crescent',taunt:'Taunt'}[m]||'Ready');
 function duelCleanInput(v){
  const x=typeof v?.x==='number'&&Number.isFinite(v.x)?duelLimit(v.x,-1,1):0;
  const z=typeof v?.z==='number'&&Number.isFinite(v.z)?duelLimit(v.z,-1,1):0;
@@ -310,7 +316,7 @@ function createDuelEngine({practiceFighter=null,characters=null}={}){
   const hits=[];
   for(const id of ['iap','graft']){
    const p=P[id],o=P[duelOther(id)];if(!p.move||p.hit)continue;
-   const d=duelSlotMoves(S,id)[p.move],t=p.moveTick/DUEL_HZ;if(t<d.hit[0]||t>d.hit[1])continue;
+   const d=duelSlotMoves(S,id)[p.move],t=p.moveTick/DUEL_HZ;if(d.damage<=0||t<d.hit[0]||t>d.hit[1])continue;
    const dx=o.x-p.x,dz=o.z-p.z,dist=Math.hypot(dx,dz);
    let angle=Math.atan2(dx,dz)-p.yaw;angle=Math.atan2(Math.sin(angle),Math.cos(angle));
    if(dist>d.range||Math.abs(angle)>d.cone)continue;

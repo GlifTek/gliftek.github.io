@@ -4,13 +4,13 @@ try{
 
 const $=id=>document.getElementById(id),canvas=$('view'), arena=$('arena');
 const actions=[...document.querySelectorAll('[data-action]')];
-const label={idle:'Combat Ready',kick:'Whiplash',quickkick:'Quick Kick',quickpunch:'Quick Punch',flip:'Razor Cyclone',uppercut:'Titan Uppercut',beam:'Arc Torrent'};
-const descriptions={idle:'Breathing loop',kick:'Roundhouse kick',quickkick:'Fast elastic roundhouse',quickpunch:'Fast elastic left jab',flip:'Chainsaw aerial flip',uppercut:'Superpower uppercut · energy crescent',beam:'Electric antenna sweep'};
+const label={idle:'Combat Ready',kick:'Whiplash',quickkick:'Quick Kick',quickpunch:'Quick Punch',flip:'Razor Cyclone',uppercut:'Titan Uppercut',beam:'Arc Torrent',backfist:'Backfist',axekick:'Axe Kick',capoeira:'Capoeira',reversecrescent:'Reverse Spin Crescent',taunt:'Taunt'};
+const descriptions={idle:'Breathing loop',kick:'Roundhouse kick',quickkick:'Fast elastic roundhouse',quickpunch:'Fast elastic left jab',flip:'Chainsaw aerial flip',uppercut:'Superpower uppercut · energy crescent',beam:'Electric antenna sweep',backfist:'Exaggerated left backfist',axekick:'Overhead axe kick',capoeira:'Acrobatic sweeping kick',reversecrescent:'Reverse spinning crescent kick',taunt:'Personality gesture · no damage'};
 let toastTimer;
 function toast(msg){const e=$('toast');e.textContent=msg;e.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.hidden=true,2200)}
 function fail(error){console.error(error);$('loading').hidden=true;$('entry-screen').hidden=true;$('error').hidden=false;$('error-text').textContent=error?.message||String(error)}
 window.addEventListener('unhandledrejection',e=>{if(!ready)fail(e.reason)});
-let granny=null,grannyPreviewMove=null,grannyPreviewTime=0,grannyIdle=0,grannyLoadError=null;
+let granny=null,grannyPreviewMove=null,grannyPreviewTime=0,grannyIdle=0,grannyLoadError=null,grannySound=null;
 let ready=false,entered=false,paused=false,renderer,scene,camera,controls,meta,body,hand,geom,handGeom,clipData={},bladeData,bladeGroup,bladeObjects=[],baseDistance=3.2;
 let pointHandAsset=null,thumbHandAsset=null;
 let ambushRig=null,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,battleVoice=null;
@@ -506,7 +506,7 @@ actions.forEach(b=>{
   b.addEventListener('click',e=>{if(e.detail===0)trigger(b.dataset.action)});
  }else b.addEventListener('click',()=>trigger(b.dataset.action));
 });
-window.addEventListener('keydown',e=>{if(duelControl==='versus'||!$('net-lobby').hidden||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!ready||!entered)return;const n=Number(e.key);if(duelControl==='select'&&n>=1&&n<=3){e.preventDefault();chooseFighter(['iap','graft','granny'][n-1])}else if(duelControl==='graft'&&n>=1&&n<=7){e.preventDefault();triggerGraft(graftNames[n-1])}else if(duelControl==='iap'&&n>=1&&n<=4){e.preventDefault();trigger(['beam','kick','flip','uppercut'][n-1])}else if(duelControl==='granny'&&['b','f'].includes(e.key.toLowerCase())){e.preventDefault();triggerGranny(e.key.toLowerCase()==='b'?'quickkick':'quickpunch')}else if(duelControl==='iap'&&['b','f'].includes(e.key.toLowerCase())){e.preventDefault();trigger(e.key.toLowerCase()==='b'?'quickkick':'quickpunch')}else if(e.key.toLowerCase()==='r'){if(duelControl==='graft')graftResetCamera();else if(duelControl==='iap')resetCamera()}else if(e.key==='Escape'&&duelControl!=='select')showSelection()});
+window.addEventListener('keydown',e=>{if(duelControl==='versus'||!$('net-lobby').hidden||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!ready||!entered)return;const n=Number(e.key);if(duelControl==='select'&&n>=1&&n<=3){e.preventDefault();chooseFighter(['iap','graft','granny'][n-1])}else if(duelControl==='graft'&&n>=1&&n<=7){e.preventDefault();triggerGraft(graftNames[n-1])}else if(duelControl==='iap'&&n>=1&&n<=4){e.preventDefault();trigger(['beam','kick','flip','uppercut'][n-1])}else if(duelControl==='granny'&&n>=1&&n<=7){e.preventDefault();triggerGranny(Object.keys(DUEL_MOVES.granny).filter(m=>!duelIsQuick(m))[n-1])}else if(duelControl==='granny'&&['b','f'].includes(e.key.toLowerCase())){e.preventDefault();triggerGranny(e.key.toLowerCase()==='b'?'quickkick':'quickpunch')}else if(duelControl==='iap'&&['b','f'].includes(e.key.toLowerCase())){e.preventDefault();trigger(e.key.toLowerCase()==='b'?'quickkick':'quickpunch')}else if(e.key.toLowerCase()==='r'){if(duelControl==='graft')graftResetCamera();else if(duelControl==='iap')resetCamera()}else if(e.key==='Escape'&&duelControl!=='select')showSelection()});
 function updateBlades(t){if(!action||action.name!=='flip'||!bladeData){bladeGroup.visible=false;return}const f=t*bladeData.fps-bladeData.startFrame;if(f<0||f>bladeData.frames.length-1){bladeGroup.visible=false;return}bladeGroup.visible=true;const i=Math.floor(f),j=Math.min(i+1,bladeData.frames.length-1),u=f-i,a=bladeData.frames[i],b=bladeData.frames[j];for(let k=0;k<bladeObjects.length;k++){const v=a[k],w=b[k],o=bladeObjects[k];o.position.set(v[0]+(w[0]-v[0])*u,v[1]+(w[1]-v[1])*u,v[2]+(w[2]-v[2])*u);o.quaternion.set(...v.slice(3,7)).slerp(new THREE.Quaternion(...w.slice(3,7)),u);o.scale.set(v[7]+(w[7]-v[7])*u,v[8]+(w[8]-v[8])*u,v[9]+(w[9]-v[9])*u);o.position.addScaledVector(action.correction,smooth(t/action.clip.duration));}}
 function updateAction(dt){
  let handOpen=false;
@@ -1093,7 +1093,7 @@ function updateGraft(dt){
 }
 gbuttons.forEach(b=>b.addEventListener('click',()=>triggerGraft(b.dataset.graft)));
 function stopFighters(){
- if(granny){granny.root.visible=false;granny.root.position.set(0,0,0);granny.root.rotation.set(0,0,0);granny.idle(0)}grannyIdle=grannyPreviewTime=0;grannyPreviewMove=null;
+ if(grannySound){try{grannySound.stop()}catch{}grannySound=null}if(granny){granny.hair.reset();granny.trail.update(null,0);granny.root.visible=false;granny.root.position.set(0,0,0);granny.root.rotation.set(0,0,0);granny.idle(0)}grannyIdle=grannyPreviewTime=0;grannyPreviewMove=null;
  resetKOShot();victoryConfetti?.hide();
  queued=null;action=null;idleTime=0;offset.set(0,0,0);worldRoot.position.set(0,0,0);worldRoot.rotation.set(0,0,0);worldRoot.scale.setScalar(1);graftRoot.scale.setScalar(1);graftRoot.rotation.set(0,0,0);ambushGraft=null;ambushRoot=null;ambushDeparture=null;graftFinish=null;graftBloom=null;fullBloomTentacles?.hide();bloomPopFX?.hide();bloomPopPlayed=bloomPopLanded=false;stopBattleVoice();stopAnnouncer();announcerPlayed.clear();vFlashFighter('iap',0);vFlashFighter('graft',0);
  if(poseNow){poseNow.set(firstIdle);setGeo(geom,poseNow)}
@@ -1144,8 +1144,15 @@ function selectFighter(w){
  $('brand-mark').hidden=false;$('brand-mark').textContent=duelName(w);$('brand-sub').textContent=w==='iap'?'Intelligent Alien Pachyderm':w==='graft'?'The Orchard Keeper • by David':'Granny Claws';
  if(w==='graft'){showGraftState();graftResetCamera()}else if(w==='granny'){setState('idle');granny.root.rotation.y=.35;camera.fov=42;camera.updateProjectionMatrix();controls.target.set(0,1,0);camera.position.set(1.65,1.65,3.5);controls.minDistance=1.5;controls.maxDistance=6;controls.update()}else{setState('idle');controls.target.set(0,.62,.04);resetCamera()}
 }
-function triggerGranny(move){if(duelControl!=='granny'||!granny)return;audioUnlock();grannyPreviewMove=move;grannyPreviewTime=0;setState(move);gSound(move)}
-function updateGrannyPreview(dt){grannyIdle+=dt;if(grannyPreviewMove){grannyPreviewTime+=dt;if(grannyPreviewTime>=.30){grannyPreviewMove=null;setState('idle')}}granny.pose({move:grannyPreviewMove,moveTick:grannyPreviewTime*60},grannyIdle);$('state-progress-fill').style.width=(grannyPreviewMove?grannyPreviewTime/.30:grannyIdle%3/3)*100+'%';controls.update()}
+const grannyMoveDuration=m=>DUEL_MOVES.granny[m]?.duration||.3;
+function grannyPlayMove(move,seek=0){
+ if(move==='taunt')return;
+ if(duelIsQuick(move)){playQuickAttackFX(move);return}
+ if(grannySound){try{grannySound.stop()}catch{}grannySound=null}
+ if(audioCtx&&fxBuffers[move]&&seek<fxBuffers[move].duration){const src=audioCtx.createBufferSource();src.buffer=fxBuffers[move];src.connect(fxGain);grannySound=src;src.onended=()=>{if(grannySound===src)grannySound=null};src.start(0,seek)}else gSound(move)
+}
+function triggerGranny(move){if(duelControl!=='granny'||!granny||!DUEL_MOVES.granny[move])return;audioUnlock();grannyPreviewMove=move;grannyPreviewTime=0;setState(move);grannyPlayMove(move)}
+function updateGrannyPreview(dt){grannyIdle+=dt;if(grannyPreviewMove){grannyPreviewTime+=dt;if(grannyPreviewTime>=grannyMoveDuration(grannyPreviewMove)){grannyPreviewMove=null;setState('idle')}}granny.pose({move:grannyPreviewMove,moveTick:grannyPreviewTime*60},grannyIdle);$('state-progress-fill').style.width=(grannyPreviewMove?grannyPreviewTime/grannyMoveDuration(grannyPreviewMove):grannyIdle%3/3)*100+'%';const high=grannyPreviewMove==='uppercut'&&grannyPreviewTime>1.12&&grannyPreviewTime<2.5||['axekick','capoeira','reversecrescent'].includes(grannyPreviewMove),desired=high?53:42;camera.fov+=(desired-camera.fov)*(1-Math.exp(-dt*8));camera.updateProjectionMatrix();controls.update()}
 function setPickerMode(mode){
  pickerMode=mode;$('opponent-label').hidden=mode!=='practice';
  $('mode-practice').setAttribute('aria-pressed',String(mode==='practice'));
@@ -1670,7 +1677,7 @@ function landscapeFighterPoints(){
 const grannyMixed=s=>duelCharacter(s,'iap')==='granny'||duelCharacter(s,'graft')==='granny';
 function grannyMatchVisibility(s){worldRoot.visible=duelCharacter(s,'iap')==='iap';graftRoot.visible=duelCharacter(s,'graft')==='graft';contactShadow.visible=worldRoot.visible;if(granny)granny.root.visible=grannyMixed(s)}
 function grannyMixedCamera(s,dt,reset=false){
- const a=s.players.iap,b=s.players.graft,center=GV((a.x+b.x)/2,1.03,(a.z+b.z)/2),sep=Math.hypot(a.x-b.x,a.z-b.z),tall=duelCharacter(s,'graft')==='graft'?2.65:2.05;
+ const a=s.players.iap,b=s.players.graft,center=GV((a.x+b.x)/2,1.03,(a.z+b.z)/2),sep=Math.hypot(a.x-b.x,a.z-b.z),tall=Object.values(s.players).some(p=>p.character==='granny'&&(p.move==='uppercut'&&p.moveTick>=60&&p.moveTick<=150||['axekick','capoeira','reversecrescent'].includes(p.move)))?2.85:duelCharacter(s,'graft')==='graft'?2.65:2.05;
  center.y=tall*.48;
  if(reset){const side=GV(b.z-a.z,0,a.x-b.x).normalize();if(side.z<0)side.negate();if(side.lengthSq()<.1)side.set(0,0,1);controls.target.copy(center);camera.position.copy(center).addScaledVector(side,Math.max(3.8,(sep+1.6)/Math.max(.55,camera.aspect))).add(GV(0,.85,0));camera.fov=camera.aspect<.85?60:43;controls.minDistance=1.7;controls.maxDistance=8;controls.enabled=true;controls.update();camera.updateProjectionMatrix();return}
  const delta=center.clone().sub(controls.target).multiplyScalar(1-Math.exp(-dt*5));controls.target.add(delta);camera.position.add(delta);
@@ -1682,7 +1689,7 @@ function grannyMixedRender(s,dt){
  const regular={...s,finish:null,ambush:null,bloom:null};
  for(const id of ['iap','graft']){
   const p=s.players[id],c=duelCharacter(s,id),dead=s.finish?.defeated[id],winner=s.finish&&s.winner===id,pp=dead?{...p,move:null,stun:0,guard:false}:p;
-  let r;if(c==='granny'){r=granny.root;r.position.set(p.x,0,p.z);r.rotation.set(0,p.yaw,0,'YXZ');granny.pose(pp,s.tick/60);vFlashFighter('granny',p.flash/20)}
+  let r;if(c==='granny'){r=granny.root;r.position.set(p.x,0,p.z);r.rotation.set(0,p.yaw,0,'YXZ');granny.pose(winner&&s.finish.age>=DUEL_FINISH.celebrate?{...pp,move:'taunt',moveTick:Math.min(322,s.finish.age-DUEL_FINISH.celebrate)}:pp,s.tick/60);if(p.move&&duelMoveSeen[id]!==p.moveId){duelMoveSeen[id]=p.moveId;grannyPlayMove(p.move,p.moveTick/60)}vFlashFighter('granny',p.flash/20)}
   else if(c==='iap'){vRenderIAP(pp,regular);r=worldRoot}
   else{vRenderGraft(pp,regular,dt);r=graftRoot}
   if(dead){const m=duelKOPose(s.finish.age);r.rotation.x=m.pitch;r.position.y+=m.height+Math.sin(-m.pitch)*(c==='graft'?.7:.8);r.position.x-=Math.sin(p.yaw)*.55*m.launch;r.position.z-=Math.cos(p.yaw)*.55*m.launch;vFlashFighter(c,m.flash)}
