@@ -408,3 +408,11 @@ body:is([data-fighter="iap"],[data-fighter="graft"]) .brand-mark,#result-title{
 #arena.fight-active #match-controls .vpaneltitle>span{opacity:.60}
 
 #graft-idle-mode{margin-top:9px;font:inherit;font-size:12px;color:#e4e9d2;border:1px solid #739d80;background:#173323;padding:6px 9px;border-radius:4px;cursor:pointer}
+
+/* A/B are distinct fast-attack controls, not extra power slots. */
+.vquickrow{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px;pointer-events:none}
+.vquickrow .vquick{display:grid;place-items:center;width:44px;height:42px;min-height:0;padding:0;border-radius:50%;font-size:20px;font-weight:850;background:#633e24;border-color:#ffc57d;pointer-events:auto}
+.vquickrow .vquick:disabled{opacity:.35}
+#match-controls>.vpanel:only-child .vquickrow .vquick{min-height:0;border-radius:50%;font-size:clamp(19px,5vh,24px);padding:0}
+@media(orientation:landscape){.vquickrow .vquick{width:clamp(38px,11vh,55px);height:clamp(38px,11vh,55px)}}
+.quick-preview:disabled{opacity:.35;cursor:default}
