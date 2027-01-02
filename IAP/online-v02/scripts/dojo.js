@@ -1566,9 +1566,48 @@ function vGraftKOCamera(s){
  camera.position.copy(frame.position);controls.target.copy(frame.target);
  camera.fov=frame.fov;camera.updateProjectionMatrix();camera.lookAt(frame.target);camera.updateMatrixWorld(true);
 }
+// The close landscape lens follows the visible meshes, rather than the generous
+// fixed collision boxes used by the original portrait/normal-size camera.
+const landscapeFitPool=[],landscapeSkinSamples=new WeakMap();
+function landscapeFighterPoints(){
+ let count=0;const tmp=new THREE.Vector3();
+ const push=p=>{(landscapeFitPool[count]||(landscapeFitPool[count]=new THREE.Vector3())).copy(p);count++};
+ const posePoints=(data,matrix)=>{
+  if(!data?.length)return;
+  const lo=[0,1,2],hi=[0,1,2];
+  for(let i=0;i<data.length;i+=3)for(let k=0;k<3;k++){
+   if(data[i+k]<data[lo[k]])lo[k]=i+k;if(data[i+k]>data[hi[k]])hi[k]=i+k;
+  }
+  const point=i=>push(tmp.fromArray(data,i).applyMatrix4(matrix));
+  for(let i=0;i<data.length;i+=3*59)point(i);
+  for(const k of [0,1,2]){point(lo[k]-k);point(hi[k]-k)}
+ };
+ worldRoot.updateMatrixWorld(true);graftRoot.updateMatrixWorld(true);
+ posePoints(poseNow,worldRoot.matrixWorld);
+ if(hand?.visible&&handPose){hand.updateMatrixWorld(true);posePoints(handPose,hand.matrixWorld)}
+ for(const mesh of graftMeshes){
+  const attr=mesh.geometry.attributes.position;
+  let ids=landscapeSkinSamples.get(mesh);
+  if(!ids){
+   ids=new Set();const lo=[0,0,0],hi=[0,0,0];
+   for(let i=0;i<attr.count;i++){
+    if(i%97===0)ids.add(i);
+    for(let k=0;k<3;k++){
+     if(attr.getComponent(i,k)<attr.getComponent(lo[k],k))lo[k]=i;
+     if(attr.getComponent(i,k)>attr.getComponent(hi[k],k))hi[k]=i;
+    }
+   }
+   for(const i of [...lo,...hi])ids.add(i);landscapeSkinSamples.set(mesh,ids);
+  }
+  for(const i of ids){mesh.getVertexPosition(i,tmp);push(tmp.applyMatrix4(mesh.matrixWorld))}
+ }
+ // The pool retains vector instances, avoiding allocation on every animation frame.
+ landscapeFitPool.length=count;return landscapeFitPool;
+}
 // Reset the opening angle for every round, including online rematches.
-function vRoundCamera(s){
- const frame=createRoundSideShot(THREE,s.players,camera.aspect);
+function vRoundCamera(s,animated=false){
+ const points=animated&&camera.aspect>1?landscapeFighterPoints():null;
+ const frame=createRoundSideShot(THREE,s.players,camera.aspect,points);
  controls.enabled=true;controls.enableDamping=false;controls.update();
  controls.minDistance=3.0;controls.maxDistance=6.1;
  controls.target.copy(frame.target);camera.position.copy(frame.position);
@@ -1597,7 +1636,7 @@ function vAmbushCloseCamera(s,dt){
  return true;
 }
 function vCamera(s,dt){
- if(s.phase==='countdown'){ambushCloseShot=null;vRoundCamera(s);return}
+ if(s.phase==='countdown'){ambushCloseShot=null;vRoundCamera(s,true);return}
  if(victoryFrame&&s.finish&&s.finish.age>=DUEL_FINISH.celebrate){
   ambushCloseShot=null;let shot=victoryFrame;
   if(s.winner==='graft'){
@@ -1619,6 +1658,8 @@ function vCamera(s,dt){
  const graftTop=shoot?Math.max(ga.y+.42,graftRoot.position.y+.30):2.58;
  const high=Math.max(iapTop,graftTop,2.58);
  const mid=shoot?new THREE.Vector3((worldRoot.position.x+graftRoot.position.x)/2,Math.max(1.08,high*.48),(worldRoot.position.z+graftRoot.position.z)/2):new THREE.Vector3((a.x+b.x)/2,1.18,(a.z+b.z)/2);
+ const landscapePoints=camera.aspect>1&&!s.finish?landscapeFighterPoints():null;
+ if(landscapePoints?.length)mid.y=landscapeCombatTargetY(landscapePoints);
  const shift=mid.clone().sub(controls.target).multiplyScalar(1-Math.exp(-dt*5));controls.target.add(shift);camera.position.add(shift);
  const diff=camera.position.clone().sub(controls.target),dist=diff.length(),v=diff.normalize(),r=new THREE.Vector3(0,1,0).cross(v).normalize(),up=v.clone().cross(r).normalize();
  let tan=0;for(const p of [a,b])for(const x of [-.66,.66])for(const z of [-.51,.51])for(const y of [0,p.id==='graft'?graftTop:Math.max(1.92,iapTop)]){
@@ -1628,7 +1669,12 @@ function vCamera(s,dt){
  if(s.finish){for(const q of [ga.clone(),graftRig.pelvis.getWorldPosition(new THREE.Vector3()),graftRig.head.getWorldPosition(new THREE.Vector3())]){
   q.sub(controls.target);const d=Math.max(.7,dist-q.dot(v));tan=Math.max(tan,Math.abs(q.dot(r))/d/Math.max(.35,camera.aspect)/.71,Math.abs(q.dot(up))/d/.74);
  }}
- const fov=duelLimit(Math.max(camera.aspect<.85?56:39,Math.atan(tan)*360/Math.PI),38,100);camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*5));camera.updateProjectionMatrix();controls.update();
+ const normalFov=duelLimit(Math.max(camera.aspect<.85?56:39,Math.atan(tan)*360/Math.PI),38,100);
+ const fov=landscapePoints?.length?landscapeCombatFov(THREE,camera.position,controls.target,camera.aspect,landscapePoints,normalFov):normalFov;
+ // Widen immediately when an attack or retreat requires extra space;
+ // ease back into the larger close-up. Portrait and KO retain their old lens.
+ camera.fov=landscapePoints?.length&&fov>camera.fov?fov:camera.fov+(fov-camera.fov)*(1-Math.exp(-dt*5));
+ camera.updateProjectionMatrix();controls.update();
 }
 function vHUD(s){
  applyMatchCinematic(s);

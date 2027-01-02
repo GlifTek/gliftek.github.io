@@ -1,5 +1,5 @@
 // Classic side-on opening composition for both screen orientations.
-function createRoundSideShot(THREE,players,aspect){
+function createRoundSideShot(THREE,players,aspect,landscapePoints=null){
  const a=players.iap,b=players.graft,V=(x,y,z)=>new THREE.Vector3(x,y,z);
  const dx=b.x-a.x,dz=b.z-a.z,n=Math.hypot(dx,dz)||1;
  const target=V((a.x+b.x)/2,1.18,(a.z+b.z)/2);
@@ -14,7 +14,34 @@ function createRoundSideShot(THREE,players,aspect){
   const q=V(p.x+x,y,p.z+z).sub(target),d=Math.max(.7,dist-q.dot(view));
   tan=Math.max(tan,Math.abs(q.dot(right))/d/Math.max(.35,aspect)/.81,Math.abs(q.dot(up))/d/.74);
  }
- return {position,target,fov:Math.max(narrow?56:39,Math.min(100,Math.atan(tan)*360/Math.PI))};
+ const normalFov=Math.max(narrow?56:39,Math.min(100,Math.atan(tan)*360/Math.PI));
+ if(aspect>1&&landscapePoints?.length){
+  const shift=landscapeCombatTargetY(landscapePoints)-target.y;
+  target.y+=shift;position.y+=shift;
+  return {position,target,fov:landscapeCombatFov(THREE,position,target,aspect,landscapePoints,normalFov)};
+ }
+ return {position,target,fov:normalFov};
+}
+// Landscape gameplay uses a 1.7x optical zoom, subject to the projected
+// animated fighter silhouettes. Reserve the HUD at the top and a thin
+// floor margin so a jump, spread-out fighters or a tall crown stays visible.
+const LANDSCAPE_FIGHT_ZOOM=1.70;
+function landscapeCombatTargetY(points){
+ let lo=Infinity,hi=-Infinity;
+ for(const p of points){lo=Math.min(lo,p.y);hi=Math.max(hi,p.y)}
+ return Number.isFinite(lo+hi)?(lo+hi)/2+(hi-lo)*.045:1.18;
+}
+function landscapeCombatFov(THREE,position,target,aspect,points,normalFov){
+ const v=position.clone().sub(target),dist=v.length();v.normalize();
+ const right=new THREE.Vector3(0,1,0).cross(v).normalize(),up=v.clone().cross(right);
+ const q=new THREE.Vector3();let fitTan=0;
+ for(const p of points){
+  q.copy(p).sub(target);const depth=Math.max(.35,dist-q.dot(v)),y=q.dot(up);
+  fitTan=Math.max(fitTan,Math.abs(q.dot(right))/depth/aspect/.92,
+   Math.abs(y)/depth/(y>=0?.80:.95));
+ }
+ const desiredTan=Math.tan(normalFov*Math.PI/360)/LANDSCAPE_FIGHT_ZOOM;
+ return Math.max(18,Math.min(110,Math.atan(Math.max(desiredTan,fitTan*1.045))*360/Math.PI));
 }
 // Drive text and voice from the displayed match state rather than a one-shot
 // packet; the online interpolator may expose events before the visual transition.
