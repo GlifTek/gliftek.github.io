@@ -1647,10 +1647,10 @@ function vHUD(s){
  const phase=$('match-phase'),phaseText=$('phase-text');
  const win=s.phase==='knockout'&&s.finish?.age>=DUEL_FINISH.celebrate&&['iap','graft'].includes(s.winner);
  const fight=arcadeFightBanner(s);
- phase.classList.toggle('vpop',s.phase==='knockout'&&!!bloomFinisher(s)&&s.finish.age>=BLOOM_POP_TICK&&s.finish.age<45);phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);phase.classList.toggle('vfight',fight);phase.classList.toggle('vcountdown',s.phase==='countdown');phase.classList.toggle('vtaunt',win&&s.winner==='iap'&&s.finish.age>=DUEL_FINISH.celebrate+60*1.84);
+ phase.classList.toggle('vpop',s.phase==='knockout'&&!!bloomFinisher(s)&&s.finish.age>=BLOOM_POP_TICK&&s.finish.age<45);phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);phase.classList.toggle('vfight',fight);phase.classList.toggle('vcountdown',s.phase==='countdown');phase.classList.toggle('vtaunt',win&&s.finish.age>=DUEL_FINISH.celebrate+DUEL_HZ*1.84);
  let message;
  if(s.phase==='knockout'){
-  const k=s.finish.age;phase.hidden=k>=45&&k<DUEL_FINISH.celebrate||s.winner==='graft'&&k>=DUEL_FINISH.celebrate+Math.ceil(1.04*DUEL_HZ);
+  const k=s.finish.age;phase.hidden=k>=45&&k<DUEL_FINISH.celebrate;
   message=k>=DUEL_FINISH.celebrate?(s.winner==='draw'?'DOUBLE K.O.':duelName(s.winner)+' WINS!'):'K.O.';
   if(bloomFinisher(s)&&k<DUEL_FINISH.celebrate){phase.hidden=k<BLOOM_POP_TICK||k>=45;message='POP!';}
  }else{phase.hidden=(s.phase==='fight'&&!fight)||!!s.finish;message=fight?'FIGHT!':s.phase==='countdown'?String(Math.max(1,Math.ceil(s.count/60))):s.phase==='over'?'TIME':'';}

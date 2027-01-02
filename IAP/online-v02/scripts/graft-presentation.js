@@ -72,6 +72,24 @@ function sampleGraftScionShot(THREE,frame,head,forward,aspect,seconds,bounds=[])
   let tan=0;
   for(const p of bounds){d.copy(p).sub(position);const z=Math.max(.08,d.dot(axis));tan=Math.max(tan,Math.abs(d.dot(r))/(z*ar*.87),Math.abs(d.dot(u))/(z*.84))}
   fittedFov=Math.max(fittedFov,360/Math.PI*Math.atan(tan)+1);
+  // Leave a dedicated upper strip for the victory lettering. Tilt the
+  // lens just enough to move the real animated crown below that strip,
+  // then refit the lower and side edges without shrinking the face more
+  // than necessary. The strip gets smaller with IAP's 1.84s stamp timing.
+  const shrink=graftEase((seconds-1.84)/.25),upper=.53+.16*shrink,lower=.87;
+  const distance=aim.distanceTo(position),initialTan=Math.tan(fittedFov*Math.PI/360);
+  let highest=-Infinity;
+  for(const p of bounds){d.copy(p).sub(position);highest=Math.max(highest,Math.atan2(d.dot(u),Math.max(.08,d.dot(axis))))}
+  const pitch=Math.max(0,highest-Math.atan(initialTan*upper));
+  if(pitch>0){
+   const newAxis=axis.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(u,Math.sin(pitch)).normalize(),newRight=newAxis.clone().cross(V(0,1,0)).normalize(),newUp=newRight.clone().cross(newAxis);
+   aim.copy(position).addScaledVector(newAxis,distance);
+   let fit=initialTan;
+   for(const p of bounds){d.copy(p).sub(position);const z=Math.max(.08,d.dot(newAxis)),y=d.dot(newUp);
+    fit=Math.max(fit,Math.abs(d.dot(newRight))/(z*ar*.87),y>=0?y/(z*upper):-y/(z*lower));
+   }
+   fittedFov=360/Math.PI*Math.atan(fit);
+  }
  }
  return {position,target:aim,fov:fittedFov};
 }

@@ -20,7 +20,7 @@ for(const winner of ['iap','graft'])test('arcade victory banner: '+winner,()=>{
  s.finish.age=DUEL_FINISH.celebrate-1;vHUD(s);assert.equal(phase.hidden,true);
  s.finish.age++;vHUD(s);assert.equal(phase.hidden,false);assert(phase.classes.has('vwinner'));
  assert.equal(text.textContent,winner.toUpperCase()+' WINS!');assert.equal(outline.textContent,text.textContent);
- s.finish.age=DUEL_FINISH.end-1;vHUD(s);assert(phase.classes.has('vwinner'));assert.equal(phase.hidden,winner==='graft');
+ s.finish.age=DUEL_FINISH.end-1;vHUD(s);assert(phase.classes.has('vwinner'));assert.equal(phase.hidden,false);assert(phase.classes.has('vtaunt'));
  s.phase='over';vHUD(s);assert(!phase.classes.has('vwinner'));assert(phase.hidden);
  s.phase='countdown';s.finish=null;s.count=180;vHUD(s);assert(!phase.classes.has('vwinner'));assert.equal(text.textContent,'3');
 });
@@ -53,15 +53,25 @@ test('all three countdown numbers have the outlined pixel font and correct reset
 
 test('all KO and victory animations suppress player controls, including GRAFT close-ups, and rematch restores them',()=>{
  const {$,vHUD,DUEL_FINISH}=setup(),arena=$('arena'),controls=$('match-controls'),phase=$('match-phase');
- const css=fs.readFileSync(path.join(__dirname,'../styles/dojo.css'),'utf8');assert(css.includes('#arena.match-cinematic #match-controls'));assert(css.includes('#arena.scion-closeup #match-hud{display:none!important}'));
+ const css=fs.readFileSync(path.join(__dirname,'../styles/dojo.css'),'utf8');assert(css.includes('#arena.match-cinematic #match-controls'));assert(css.includes('#arena.scion-closeup .vhealthline{display:none!important}'));assert(css.includes('top:max(8px,calc(env(safe-area-inset-top) + 5px));bottom:auto'));
  for(const winner of ['iap','graft','draw']){
   const s={winner,phase:'knockout',finish:{age:0,defeated:{iap:winner!=='iap',graft:winner!=='graft'}},players:{iap:{hp:0},graft:{hp:0}}};
   for(const age of [0,80,120,DUEL_FINISH.celebrate,DUEL_FINISH.celebrate+63,DUEL_FINISH.end-1]){
    s.finish.age=age;vHUD(s);assert(controls.hidden);assert(arena.classes.has('match-cinematic'));
    assert.equal(arena.classes.has('scion-closeup'),winner==='graft'&&age>=DUEL_FINISH.celebrate+63);
-   if(arena.classes.has('scion-closeup'))assert(phase.hidden);
+   if(arena.classes.has('scion-closeup'))assert(!phase.hidden);
   }
   s.phase='over';vHUD(s);assert(controls.hidden);assert(!arena.classes.has('match-cinematic'));assert(!$('match-result').hidden);
   s.phase='countdown';s.finish=null;s.count=180;vHUD(s);assert(!controls.hidden);assert(!arena.classes.has('scion-closeup'));assert($('match-result').hidden);
+ }
+});
+
+test('both victory stamps shrink at the same celebration time and persist until the rematch',()=>{
+ for(const winner of ['iap','graft']){
+  const {$,vHUD,DUEL_FINISH}=setup(),s={winner,phase:'knockout',finish:{age:DUEL_FINISH.celebrate,defeated:{iap:winner==='graft',graft:winner==='iap'}},players:{iap:{hp:0},graft:{hp:100}}},phase=$('match-phase');
+  for(const elapsed of [0,62,63,110,111,126,250,395]){
+   s.finish.age=DUEL_FINISH.celebrate+elapsed;vHUD(s);assert(!phase.hidden);assert.equal(phase.classes.has('vtaunt'),elapsed>=111);assert.equal($('phase-text').textContent,winner.toUpperCase()+' WINS!');
+  }
+  s.phase='over';vHUD(s);assert(phase.hidden);assert(!phase.classes.has('vtaunt'));
  }
 });

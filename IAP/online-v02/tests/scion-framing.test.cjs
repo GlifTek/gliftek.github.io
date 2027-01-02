@@ -34,9 +34,9 @@ test('actual skinned talking Scion including jaw and crown remains framed throug
  await api.init();let most=0,jaw=0;
  for(const aspect of [360/800,390/844,9/16,4/3,16/9,844/390])for(const az of [-1.45,.9]){
   const x=az<0?.55:-1.3,z=az<0?0:1.1;api.setup(aspect,az,x,z);
-  for(const sec of [0,.5,1,1.25,1.5,1.8,2,2.1,2.4,2.8,3.15,3.8,4.2,5.7,6.5]){
+  for(const sec of [0,.5,1,1.25,1.5,1.8,1.84,1.95,2,2.1,2.4,2.8,3.15,3.8,4.2,5.7,6.5]){
    const r=api.shot(aspect,sec,az,x,z);assert(Math.abs(r.aim[0])<1e-6&&Math.abs(r.aim[1])<1e-6,'camera must look at the selected Scion shot target');
-   const edge=Math.max(...r.lo.map(Math.abs),...r.hi.map(Math.abs));most=Math.max(most,edge);assert(edge<.94,JSON.stringify({aspect,sec,az,r}));
+   const edge=Math.max(...r.lo.map(Math.abs),...r.hi.map(Math.abs));most=Math.max(most,edge);assert(edge<.94,JSON.stringify({aspect,sec,az,r}));const u=Math.max(0,Math.min(1,(sec-1.84)/.25)),top=.53+.16*u*u*(3-2*u);assert(r.hi[1]<top+.038,'crown intrudes into the victory header: '+JSON.stringify({aspect,sec,az,r,top}));
    if(sec>=2.1){const w=r.faceHi[0]-r.faceLo[0],h=r.faceHi[1]-r.faceLo[1];assert(w>.22&&h>.30,'speaking face is too small: '+JSON.stringify({aspect,sec,w,h}));jaw=Math.max(jaw,r.jaw)}
   }
  }
