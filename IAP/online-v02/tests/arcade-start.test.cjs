@@ -54,7 +54,7 @@ test('all three packaged voice files are mapped and nonempty',()=>{
  const dojo=read('dojo.js');
  for(const name of ['fight','iap','graft']){
   const f='announce-'+name+'.mp3';
-  assert(dojo.includes('"assets/'+f+'":"online-v02/audio/'+f+'?v='+(name==='graft'?'craft1':'arcade-hud2')+'"'));
+  assert(dojo.includes('"assets/'+f+'":"online-v02/audio/'+f+'?v='+(name==='graft'?'graft-clear2':'arcade-hud2')+'"'));
   assert(fs.statSync(path.join(__dirname,'../audio',f)).size>(name==='fight'?1500:5000));
  }
 });
