@@ -28,12 +28,12 @@ test('mouth visemes follow speech and close-up follows real scion position',()=>
  const frame={position:V(0,2,3),target:V(0,1.5,0),fov:45},head=V(.2,1.83,.59),front=V(0,0,1);
  for(const aspect of [.5625,1.78]){const close=shot(T,frame,head,front,aspect,2.3);assert(close.target.distanceTo(head)<.03);assert(close.position.distanceTo(head)<.80);}
 });
-test('three roots wrap around body and bloat grows while feet stay fixed',()=>{
+test('three roots tighten around the torso, only the head inflates and feet stay fixed',()=>{
  const {THREE:T,bloomRootPath,path:unused,inflateIAPForBloom,createBloomTentacles,bloomVisual}=rig,V=(x,y,z)=>new T.Vector3(x,y,z);
  const original=new Float32Array([.1,.04,0,.22,.4,.13,.2,.84,.12]),a=original.slice(),b=original.slice();
  inflateIAPForBloom(a,V(0,0,1),.2,1,1);inflateIAPForBloom(b,V(0,0,1),1,1,1);
- assert.equal(a[0],original[0]);assert.equal(b[1],original[1]);assert(b[3]>a[3]&&b[6]>a[6]);assert(b.every(Number.isFinite));
- for(let i=0;i<3;i++){const curve=bloomRootPath(T,V(.55,0,0),V(-.55,0,0),Math.PI/2,i,.8);assert(curve.getPoint(1).y>.6);assert(curve.getPoint(0).y<.05);}
+ assert.equal(a[0],original[0]);assert.equal(b[1],original[1]);assert(b[3]<a[3]&&b[6]>a[6]);assert(b.every(Number.isFinite));
+ for(let i=0;i<3;i++){const curve=bloomRootPath(T,V(.55,0,0),V(-.55,0,0),Math.PI/2,i,.8);assert(curve.getPoint(1).y>.57);assert(curve.getPoint(0).y<.05);}
  const scene=new T.Scene(),roots=createBloomTentacles(T,scene),s={players:{iap:{x:-.55,z:0,yaw:Math.PI/2},graft:{x:.55,z:0,yaw:-Math.PI/2}},bloom:{stage:'hold',stageTick:90,heldTicks:90,pressure:.5}};
  roots.update(s);assert(roots.group.visible);assert.equal(roots.group.children.length,3);for(const m of roots.group.children)assert(m.geometry.attributes.position.array.every(Number.isFinite));roots.update({...s,bloom:null});assert(!roots.group.visible);
 });

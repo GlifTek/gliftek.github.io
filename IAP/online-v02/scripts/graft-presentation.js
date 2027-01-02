@@ -75,39 +75,82 @@ function sampleGraftScionShot(THREE,frame,head,forward,aspect,seconds,bounds=[])
  }
  return {position,target:aim,fov:fittedFov};
 }
-// Full Bloom pressure is a fixed-foot, local mesh deformation, not an overall
-// character scale. Inflate cheeks and belly while the constriction bands pinch.
+// Full Bloom: the torso is compressed while only the skull swells.
+const BLOOM_POP_TICK=20,BLOOM_POP_END=55;
+// The pressure used for animation keeps rising for the entire held power,
+// not just the first three seconds. The damage and held timer remain server-owned.
 function bloomVisual(state,moveTick=0){
  if(state){
-  const release=state.stage==='release',p=state.pressure,wrap=release?graftEase((state.heldTicks+3)/24)*(1-graftEase(state.stageTick/34)):graftEase((state.stageTick+3)/24);
-  return {wrap,pressure:p,time:state.heldTicks/60,release};
+  const release=state.stage==='release',unwind=release?1-graftEase(state.stageTick/34):1;
+  const pressure=.36*state.pressure+.64*graftEase(state.heldTicks/798)*unwind;
+  const wrap=release?graftEase((state.heldTicks+3)/24)*unwind:graftEase((state.stageTick+3)/24);
+  return {wrap,pressure,time:state.heldTicks/60,release,headScale:1+2.0*pressure};
  }
- return {wrap:0,pressure:0,time:moveTick/60,release:false};
+ return {wrap:0,pressure:0,time:moveTick/60,release:false,headScale:1};
 }
-function inflateIAPForBloom(pose,facing,pressure,wrap,time){
+// A welded-vertex mask from the real original head, eyes, teeth and antenna.
+// Unlike a height-only mask, this excludes the raised fists and arm surfaces.
+function createBloomHeadMask(rest,geo,facing){
+ const n=rest.length/3,material=new Uint8Array(n),weight=new Float32Array(n),idx=geo.geometry.index.array;
+ for(const g of geo.geometry.groups)for(let i=g.start;i<g.start+g.count;i++)material[geo.map[idx[i]]]=g.materialIndex;
+ for(let i=0;i<n;i++){
+  const m=material[i],k=i*3,y=rest[k+1],z=rest[k]*facing.x+rest[k+2]*facing.z;
+  weight[i]=m>=1&&m<=8?1:m===0?graftEase((y-.645)/.09)*(1-graftEase((z-.345)/.072)):0;
+ }
+ return weight;
+}
+function inflateIAPForBloom(pose,facing,pressure,wrap,time,headMask=null,headScale=1+2*pressure){
  const rx=facing.z,rz=-facing.x,fx=facing.x,fz=facing.z;
+ const stretch=Math.max(.12,headScale),compress=Math.max(.52,1-.055*wrap-.35*pressure);
  for(let i=0;i<pose.length;i+=3){
   const y=pose[i+1],x=pose[i]*rx+pose[i+2]*rz,z=pose[i]*fx+pose[i+2]*fz;
-  const body=graftEase((y-.13)/.18),head=graftEase((y-.65)/.18),pinch=Math.exp(-(((y-.43)/.055)**2))+.55*Math.exp(-(((y-.60)/.045)**2));
-  const balloon=1+body*(.13*wrap+pressure*(.76-.19*head))*(1-.55*Math.min(1,pinch));
-  const pulse=1+.025*wrap*body*Math.sin(time*20+y*13);
-  const nx=-.028+(x+.028)*balloon*pulse,nz=.135+(z-.135)*balloon*pulse;
-  pose[i]=nx*rx+nz*fx;pose[i+2]=nx*rz+nz*fz;
-  pose[i+1]=y+.060*pressure*body*Math.sin(Math.PI*Math.min(1,y/1.15));
+  const head=headMask?headMask[i/3]:graftEase((y-.645)/.09)*(1-graftEase((z-.345)/.072));
+  const body=graftEase((y-.13)/.12)*(1-graftEase((y-.60)/.12))*(1-head);
+  // Pinch the torso inward with the shrinking coil. Feet and head/face
+  // points have separate masks; no overall character scale is applied.
+  const b=1+(compress-1)*body;
+  const nx=-.028+(x+.028)*b, nz=.12+(z-.12)*b;
+  const hs=1+(stretch-1)*head;
+  const hx=-.007+(nx+.007)*hs,hz=.155+(nz-.155)*hs;
+  pose[i]=hx*rx+hz*fx;pose[i+2]=hx*rz+hz*fz;
+  pose[i+1]=.69+(y-.69)*hs;
  }
 }
-function bloomRootPath(THREE,graft,iap,yaw,index,pressure){
+// Existing authoritative finish.bloomRelease captures lethal held squeezes.
+// An unblocked initial Bloom hit that takes the last health also gets the
+// special finish, inferred from the existing authoritative hit event.
+function bloomFinisher(s){
+ const f=s?.finish;
+ if(!f?.defeated.iap||s.winner!=='graft')return null;
+ if(f.bloomRelease)return f.bloomRelease;
+ const hit=[...(s.events||[])].reverse().find(e=>e.type==='hit'&&e.defender==='iap');
+ return hit?.move==='bloom'&&!hit.blocked?{stage:'hold',stageTick:0,heldTicks:0,pressure:0,fromPressure:0}:null;
+}
+function bloomKnockoutVisual(s){
+ const held=bloomFinisher(s);if(!held)return null;
+ const age=s.finish.age,t=age-BLOOM_POP_TICK,opening=bloomVisual({...held,stage:'hold',stageTick:held.heldTicks,pressure:held.fromPressure??held.pressure});
+ const charge=graftEase(age/BLOOM_POP_TICK),peak=1.14,pre=opening.pressure+(peak-opening.pressure)*charge;
+ const burst=graftEase(t/5),after=graftEase((t-5)/15),fall=graftEase((t-10)/48);
+ const pressure=t<0?pre:peak*(1-graftEase(t/16)),wrap=t<0?Math.max(opening.wrap,graftEase(age/14)):1-graftEase(t/24);
+ // A rubbery instantaneous collapse, slight rebound, then a visibly
+ // deflated head stays with the character as he slumps and lies down.
+ const headScale=t<0?1+2*pre:(1+2*peak)*(1-burst)+.15*burst+.42*after;
+ const pitch=-Math.PI*.5*fall,travel=.48*fall;
+ return {held,age,t,pressure,wrap,headScale,fall,pitch,travel,popped:t>=0,flash:Math.max(0,1-Math.abs(t)/5)*.65,time:held.heldTicks/60};
+}
+function bloomRootPath(THREE,graft,iap,yaw,index,pressure,wrap=1){
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),front=V(Math.sin(yaw),0,Math.cos(yaw)),side=V(front.z,0,-front.x);
- const center=iap.clone().addScaledVector(front,.12);center.y=0;
+ const center=iap.clone().addScaledVector(front,.12).addScaledVector(side,-.028);center.y=0;
  const toward=iap.clone().sub(graft);toward.y=0;toward.normalize();
  const lateral=V(toward.z,0,-toward.x),phase=index*Math.PI*2/3;
  const start=graft.clone().addScaledVector(lateral,(index-1)*.34).addScaledVector(toward,.20);start.y=.025;
- const radX=.285+.105*pressure,radZ=.315+.13*pressure;
+ const p=Math.min(1.14,Math.max(0,pressure)),scale=Math.max(.58,1-.36*p);
+ const radX=.285*scale,radZ=.315*scale;
  const ring=(a,h)=>center.clone().addScaledVector(side,Math.cos(a)*radX).addScaledVector(front,Math.sin(a)*radZ).add(V(0,h,0));
- const first=ring(phase,.22+index*.045),pts=[start,start.clone().lerp(first,.35).add(V(0,.07,0)),start.clone().lerp(first,.72).add(V(0,-.015,0)),first];
- // Each root coils around a different part of the body in a continuous spiral.
- for(let j=1;j<=30;j++){const u=j/30,a=phase+(index===1?-1:1)*u*Math.PI*2*1.37;
-  pts.push(ring(a,.22+index*.045+u*(.44+index*.055)));
+ const first=ring(phase,.22+index*.04),pts=[start,start.clone().lerp(first,.35).add(V(0,.07,0)),start.clone().lerp(first,.72).add(V(0,-.015,0)),first];
+ // Three progressively tighter spirals, terminating below the inflated head.
+ for(let j=1;j<=30;j++){const u=j/30,a=phase+(index===1?-1:1)*u*Math.PI*2*(1.37+.19*p);
+  pts.push(ring(a,.22+index*.04+u*(.37+index*.012)));
  }
  return new THREE.CatmullRomCurve3(pts,false,'centripetal');
 }
@@ -126,25 +169,56 @@ function createBloomTentacles(THREE,scene){
   const mesh=new THREE.Mesh(geom,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72,side:THREE.DoubleSide}));mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;group.add(mesh);roots.push(mesh);
  }
  function update(s){
-  const f=s?.finish,held=f?.bloomRelease;
-  const b=s?.bloom||(held&&f.age<34?{...held,stageTick:f.age,pressure:held.fromPressure*(1-graftEase(f.age/34))}:null),p=s?.players?.iap,g=s?.players?.graft;
+  const f=s?.finish,ko=bloomKnockoutVisual(s);
+  const b=s?.bloom||(ko&&ko.wrap>.002?ko.held:null),p=s?.players?.iap,g=s?.players?.graft;
   if(!p||!g||f&&!b){group.visible=false;return}
-  const prep=g.move==='bloom'&&!b&&g.moveTick>=49&&g.moveTick<67&&Math.hypot(p.x-g.x,p.z-g.z)<=2.2;
+  const prep=!f&&g.move==='bloom'&&!b&&g.moveTick>=49&&g.moveTick<67&&Math.hypot(p.x-g.x,p.z-g.z)<=2.2;
   if(!b&&!prep){group.visible=false;return}
   group.visible=true;
-  const visual=bloomVisual(b,g.moveTick),pressure=visual.pressure;
-  const growth=prep?.20*graftEase((g.moveTick-49)/18):b.stage==='hold'?.20+.80*visual.wrap:visual.wrap;
+  const visual=ko||bloomVisual(b,g.moveTick),pressure=visual.pressure;
+  const growth=ko?visual.wrap:prep?.20*graftEase((g.moveTick-49)/18):b.stage==='hold'?.20+.80*visual.wrap:visual.wrap;
   for(let r=0;r<roots.length;r++){
-   const mesh=roots[r],path=bloomRootPath(THREE,new THREE.Vector3(g.x,0,g.z),new THREE.Vector3(p.x,0,p.z),p.yaw,r,pressure);
+   const mesh=roots[r],path=bloomRootPath(THREE,new THREE.Vector3(g.x,0,g.z),new THREE.Vector3(p.x,0,p.z),p.yaw,r,pressure,visual.wrap);
    const progress=Math.max(.002,Math.min(1,growth*(1.05-r*.022))),a=mesh.geometry.attributes.position;
    for(let i=0;i<=rings;i++){
     const u=i/rings,t=u*progress,point=path.getPoint(t),tan=path.getTangent(t).normalize();
     const n=new THREE.Vector3(0,1,0).cross(tan);if(n.lengthSq()<1e-6)n.set(1,0,0);n.normalize();
-    const bin=tan.clone().cross(n).normalize(),radius=(.049-.025*u)*(.72+.28*visual.wrap)*(1+.10*pressure)*Math.max(.045,Math.min(1,(1-u)*10));
+    const bin=tan.clone().cross(n).normalize(),radius=(.049-.025*u)*(.72+.28*visual.wrap)*(1+.26*pressure)*Math.max(.045,Math.min(1,(1-u)*10));
     for(let j=0;j<sides;j++){const theta=j*2*Math.PI/sides,rr=radius*(1+.08*Math.cos(theta*3+i*.3));const v=point.clone().addScaledVector(n,rr*Math.cos(theta)).addScaledVector(bin,rr*Math.sin(theta));a.setXYZ(i*sides+j,v.x,v.y,v.z)}
    }
    a.needsUpdate=true;mesh.geometry.computeVertexNormals();
   }
  }
  return {group,update,hide:()=>group.visible=false};
+}
+
+// A stylized, bloodless balloon burst: white smoke puffs, yellow/white
+// radial pop streaks and a rapidly expanding shock ring, centered on
+// the head's inflated position rather than the character's feet.
+function createBloomPopFX(THREE,scene){
+ const group=new THREE.Group();group.name='Full Bloom balloon POP';group.visible=false;scene.add(group);
+ const puffs=[],rays=[],puffGeo=new THREE.SphereGeometry(1,9,6),rayGeo=new THREE.ConeGeometry(.07,1,5);
+ const ring=new THREE.Mesh(new THREE.RingGeometry(.80,1,40),new THREE.MeshBasicMaterial({color:0xfff2bd,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}));group.add(ring);
+ for(let i=0;i<16;i++){
+  const y=1-2*(i+.5)/16,a=i*2.399963,r=Math.sqrt(1-y*y),dir=new THREE.Vector3(Math.cos(a)*r,y,Math.sin(a)*r);
+  const puff=new THREE.Mesh(puffGeo,new THREE.MeshBasicMaterial({color:i%3===0?0xffefd0:0xfffdf0,transparent:true,depthWrite:false,toneMapped:false}));group.add(puff);puffs.push({mesh:puff,dir});
+  const ray=new THREE.Mesh(rayGeo,new THREE.MeshBasicMaterial({color:i%2===0?0xffd347:0xffffff,transparent:true,depthWrite:false,toneMapped:false}));ray.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);group.add(ray);rays.push({mesh:ray,dir});
+ }
+ function hide(){group.visible=false}
+ function update(ko,center,camera){
+  if(!ko||ko.t<0||ko.t>BLOOM_POP_END-BLOOM_POP_TICK||!center){hide();return}
+  const t=ko.t/60,u=ko.t/(BLOOM_POP_END-BLOOM_POP_TICK),a=graftEase(t/.14);
+  group.visible=true;group.position.copy(center);ring.quaternion.copy(camera.quaternion);
+  ring.scale.setScalar(.24+1.10*graftEase(t/.35));ring.material.opacity=.95*(1-graftEase(t/.25));
+  puffs.forEach(({mesh,dir},i)=>{
+   mesh.position.copy(dir).multiplyScalar(.16+.84*graftEase(t/.42));mesh.position.y+=.19*u;
+   mesh.scale.setScalar((.19+.13*a)*(.9+.13*Math.sin(i*2.7))*(1-.5*u));
+   mesh.material.opacity=.96*(1-graftEase((u-.23)/.77));
+  });
+  rays.forEach(({mesh,dir},i)=>{
+   mesh.position.copy(dir).multiplyScalar(.28+.92*graftEase(t/.24));
+   mesh.scale.set(.72,.21+.42*a,.72);mesh.material.opacity=.99*(1-graftEase(t/.23));
+  });
+ }
+ return {group,update,hide};
 }

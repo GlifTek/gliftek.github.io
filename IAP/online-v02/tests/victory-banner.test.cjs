@@ -8,7 +8,7 @@ function setup(){
  };
  const dojo=read('dojo.js'),hud=dojo.slice(dojo.indexOf('function vHUD('),dojo.indexOf('function vReceiveSnapshot('));
  const cinematic=dojo.slice(dojo.indexOf('function applyMatchCinematic('),dojo.indexOf('function vResetPresentation('));
- const api=vm.runInNewContext(read('combat.js')+'\n'+read('ko-presentation.js')+'\n'+cinematic+'\n'+hud+'\n;({vHUD,DUEL_FINISH})',{$,document:{querySelectorAll:()=>[]},duelMode:'practice',duelOwn:'iap'});
+ const api=vm.runInNewContext(read('combat.js')+'\n'+read('ko-presentation.js')+'\n'+read('graft-presentation.js')+'\n'+cinematic+'\n'+hud+'\n;({vHUD,DUEL_FINISH})',{$,document:{querySelectorAll:()=>[]},duelMode:'practice',duelOwn:'iap'});
  return {$,...api};
 }
 for(const winner of ['iap','graft'])test('arcade victory banner: '+winner,()=>{

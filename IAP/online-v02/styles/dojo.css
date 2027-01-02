@@ -317,3 +317,6 @@ body:is([data-fighter="iap"],[data-fighter="graft"]) .brand-mark,#result-title{
 #arena.graft-victory #match-phase.vwinner{font-size:clamp(26px,min(9vw,9vh),72px);margin-top:0}
 #arena.scion-closeup #match-hud{display:none!important}
 #arena.scion-closeup:after{background:none}
+
+/* A compact comic pop stamp, leaving the head burst visible. */
+#match-phase.vpop{font-family:"GlifTek Victory",Impact,"Arial Black",sans-serif;font-weight:900;font-style:italic;font-size:clamp(25px,5vw,46px);letter-spacing:0;color:#fff3ae;text-shadow:2px 3px 0 #6b3510,0 3px 8px #000b}

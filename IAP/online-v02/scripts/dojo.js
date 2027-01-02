@@ -14,6 +14,7 @@ let ready=false,entered=false,paused=false,renderer,scene,camera,controls,meta,b
 let pointHandAsset=null,thumbHandAsset=null;
 let ambushRig=null,ambushGraft=null,graftFinish=null,ambushRoot=null,ambushDeparture=null,battleVoice=null;
 let koShot=null,victoryShot=null,victoryFrame=null,victoryConfetti=null,ambushCloseShot=null,fullBloomTentacles=null,graftBloom=null;
+let bloomHeadMask=null,bloomPopFX=null,bloomPopPlayed=false,bloomPopLanded=false;
 const clock=new THREE.Clock();const worldRoot=new THREE.Group();const offset=new THREE.Vector3();
 const current=new THREE.Vector3(),temp=new THREE.Vector3(),camDelta=new THREE.Vector3(),targetDesired=new THREE.Vector3(),targetNow=new THREE.Vector3();
 let action=null,queued=null,idleTime=0,poseNow,poseTmp,poseStart,handPose,firstIdle;let fxSound=null;let loadDone=0;
@@ -589,7 +590,7 @@ async function boot(){
  clipData.beam={...core,q:all,frames:bc.frames,duration:bc.duration,config:bc};progress('Loading Arc Torrent…');
  arcData=await json('assets/arc-motion.json');if(arcData.length!==bc.frames)throw Error('Arc Torrent emitter data mismatch');progress('Loading electric discharge…');
  poseNow=new Float32Array(meta.geometry.samples*3);poseTmp=new Float32Array(poseNow.length);poseStart=new Float32Array(poseNow.length);firstIdle=new Float32Array(poseNow.length);handPose=new Float32Array(meta.leftGeometry.samples*3);sample(clipData.idle,0,firstIdle);poseNow.set(firstIdle);setGeo(geom,poseNow);
- sample(clipData.beam,1.5,poseTmp);sample(clipData.idle,46/24,poseStart);ambushRig=createIAPAmbushRig(THREE,firstIdle,poseTmp,geom,GD,poseStart);
+ sample(clipData.beam,1.5,poseTmp);sample(clipData.idle,46/24,poseStart);ambushRig=createIAPAmbushRig(THREE,firstIdle,poseTmp,geom,GD,poseStart);bloomHeadMask=createBloomHeadMask(firstIdle,geom,GD);
  await loadGraft();progress('Loading David’s GRAFT…');
  ready=true;window.__IAP_TEST__={get state(){return action?.name||'idle'},get queue(){return queued},get position(){return offset.toArray()},get duration(){return action?.clip.duration??3},get ready(){return ready},get actionTime(){return action?.time||0},get beamVisible(){return !!arcRoot?.visible},get beamStrength(){return arcStrength},get beamDirection(){return arcDirection.toArray()},get audioLoaded(){return Object.keys(fxBuffers)},get whooshVisible(){return !!whooshRoot?.visible},get whooshOpacity(){return whooshOpacity},get whooshReveal(){return whooshReveal},get whooshTip(){return whooshTip.toArray()},trigger};window.__DOJO_TEST__={get fighter(){return duelControl},get mode(){return duelMode||pickerMode},get controlledFighter(){return duelMode?duelOwn:null},get match(){return duelView?JSON.parse(JSON.stringify(duelView)):null},get graftAction(){return graftAction?.name||'idle'},get graftDuration(){return graftAction?graftDefs[graftAction.name].duration:3},get graftTime(){return graftAction?.time||0},get iapVisible(){return worldRoot.visible},get graftVisible(){return graftRoot.visible},get graftMeshes(){return graftMeshes.map(m=>m.geometry.attributes.position.count)},select:chooseFighter,preview:selectFighter,graft:triggerGraft,showSelection};presentDojoEntrance();
 }
@@ -1058,7 +1059,7 @@ function updateGraft(dt){
 gbuttons.forEach(b=>b.addEventListener('click',()=>triggerGraft(b.dataset.graft)));
 function stopFighters(){
  resetKOShot();victoryConfetti?.hide();
- queued=null;action=null;idleTime=0;offset.set(0,0,0);worldRoot.position.set(0,0,0);worldRoot.rotation.set(0,0,0);worldRoot.scale.setScalar(1);graftRoot.scale.setScalar(1);graftRoot.rotation.set(0,0,0);ambushGraft=null;ambushRoot=null;ambushDeparture=null;graftFinish=null;graftBloom=null;fullBloomTentacles?.hide();stopBattleVoice();stopAnnouncer();announcerPlayed.clear();vFlashFighter('iap',0);vFlashFighter('graft',0);
+ queued=null;action=null;idleTime=0;offset.set(0,0,0);worldRoot.position.set(0,0,0);worldRoot.rotation.set(0,0,0);worldRoot.scale.setScalar(1);graftRoot.scale.setScalar(1);graftRoot.rotation.set(0,0,0);ambushGraft=null;ambushRoot=null;ambushDeparture=null;graftFinish=null;graftBloom=null;fullBloomTentacles?.hide();bloomPopFX?.hide();bloomPopPlayed=bloomPopLanded=false;stopBattleVoice();stopAnnouncer();announcerPlayed.clear();vFlashFighter('iap',0);vFlashFighter('graft',0);
  if(poseNow){poseNow.set(firstIdle);setGeo(geom,poseNow)}
  if(hand)hand.visible=false;if(body){body.rotation.set(0,0,0);body.material[closedHandMatIndex].visible=true}if(bladeGroup)bladeGroup.visible=false;if(arcRoot)setArcVisible(false);if(whooshRoot)setWhooshVisible(false);
  if(fxSound){try{fxSound.stop()}catch(e){}fxSound=null}
@@ -1373,15 +1374,36 @@ function vRenderAmbushIAP(p,s){
  hand.visible=false;body.material[closedHandMatIndex].visible=true;setGeo(geom,poseNow);
  contactShadow.position.set(worldRoot.position.x,.006,worldRoot.position.z);contactShadow.material.opacity=.62*(1-.80*A.lift);
 }
+function playBloomPop(){
+ if(!audioCtx||!fxGain||!soundOn||audioCtx.state!=='running')return;
+ try{
+  const ac=audioCtx,now=ac.currentTime,d=.20,b=ac.createBuffer(1,Math.ceil(ac.sampleRate*d),ac.sampleRate),v=b.getChannelData(0),rnd=rng(815763);
+  for(let i=0;i<v.length;i++){const t=i/ac.sampleRate;v[i]=(rnd()*2-1)*Math.exp(-t*51)*(.75+.25*Math.cos(t*2510))}
+  const src=ac.createBufferSource(),f=ac.createBiquadFilter(),gain=ac.createGain();src.buffer=b;f.type='bandpass';f.frequency.value=1450;f.Q.value=.6;gain.gain.value=.85;
+  src.connect(f);f.connect(gain);gain.connect(fxGain);src.start(now);
+  // A descending rubbery balloon note under the sharp air burst.
+  const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(810,now);o.frequency.exponentialRampToValueAtTime(95,now+.105);g.gain.setValueAtTime(.24,now);g.gain.exponentialRampToValueAtTime(.001,now+.14);o.connect(g);g.connect(fxGain);o.start(now);o.stop(now+.15);
+ }catch(e){console.warn('Full Bloom balloon pop',e)}
+}
 function vRenderFinishIAP(p,s){
  const f=s.finish,t=f.age/60,ko=f.defeated.iap,win=s.winner==='iap'&&!ko,celebrate=win&&f.age>=DUEL_FINISH.celebrate;
  const facing=celebrate&&victoryFrame?victoryFrame.yaw:p.yaw;
  worldRoot.position.set(p.x,0,p.z);worldRoot.rotation.set(0,facing-Math.atan2(GD.x,GD.z),0);worldRoot.scale.setScalar(1);
  action=null;bladeGroup.visible=false;setArcVisible(false);setWhooshVisible(false);hand.visible=false;body.material[closedHandMatIndex].visible=true;
- if(ko){
+ const bloomKO=ko?bloomKnockoutVisual(s):null;
+ if(bloomKO){
+  // Remain in the coils until the head bursts, then crumple backward
+  // to a grounded, deflated resting pose instead of the ordinary air KO.
+  const k=bloomKO,base=((s.tick-f.age)/60)%clipData.idle.duration;
+  sample(clipData.idle,Math.max(0,base),poseNow);
+  inflateIAPForBloom(poseNow,GD,k.pressure,k.wrap,k.time,bloomHeadMask,k.headScale);
+  worldRoot.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(GV(GD.z,0,-GD.x),k.pitch));
+  worldRoot.position.addScaledVector(GV(Math.sin(p.yaw),0,Math.cos(p.yaw)),-k.travel);
+  worldRoot.position.y+=-vIAPFloor(poseNow)+.008;
+  vFlashFighter('iap',k.flash);
+ }else if(ko){
   const m=duelKOPose(f.age);
   ambushRig.render(poseNow,{stage:'ko',stageTick:f.age},m,t);
-  if(f.bloomRelease&&f.age<DUEL_BLOOM.release){const b={...f.bloomRelease,stageTick:f.age,pressure:f.bloomRelease.fromPressure*(1-graftEase(f.age/DUEL_BLOOM.release))},v=bloomVisual(b);inflateIAPForBloom(poseNow,GD,v.pressure,v.wrap,v.time);}
   worldRoot.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(GV(GD.z,0,-GD.x),m.pitch));
   worldRoot.position.addScaledVector(GV(Math.sin(p.yaw),0,Math.cos(p.yaw)),-.52*m.launch);
   worldRoot.position.y+=.72*m.height-vIAPFloor(poseNow)+.008;
@@ -1420,7 +1442,7 @@ function vRenderIAP(p,s){
  if(s.bloom){
   const v=bloomVisual(s.bloom),t=s.bloom.heldTicks/60;worldRoot.position.set(p.x,0,p.z);worldRoot.rotation.set(0,p.yaw-Math.atan2(GD.x,GD.z),0);
   action=null;bladeGroup.visible=false;setArcVisible(false);setWhooshVisible(false);
-  sample(clipData.idle,(s.tick/60)%clipData.idle.duration,poseNow);inflateIAPForBloom(poseNow,GD,v.pressure,v.wrap,t);
+  sample(clipData.idle,(s.tick/60)%clipData.idle.duration,poseNow);inflateIAPForBloom(poseNow,GD,v.pressure,v.wrap,t,bloomHeadMask,v.headScale);
   hand.visible=false;body.material[closedHandMatIndex].visible=true;setGeo(geom,poseNow);
   contactShadow.position.set(p.x,.006,p.z);contactShadow.material.opacity=.62;
   return;
@@ -1458,6 +1480,8 @@ function vRenderIAP(p,s){
 function gFacing(){return duelControl==='versus'?new THREE.Vector3(Math.sin(graftRoot.rotation.y),0,Math.cos(graftRoot.rotation.y)):GD}
 function vRenderGraft(p,s,dt){
  graftRoot.position.set(p.x,.0004,p.z);graftRoot.rotation.set(0,p.yaw,0,'YXZ');graftIdle=s.tick/DUEL_HZ-dt;ambushGraft=s.ambush||null;graftFinish=null;graftBloom=s.bloom||null;
+ const bloomKO=s.finish?.defeated.iap?bloomKnockoutVisual(s):null;
+ if(bloomKO&&bloomKO.wrap>.002)graftBloom={stage:bloomKO.popped?'release':'hold',stageTick:Math.max(0,bloomKO.t)};
  versusGraftStep=Math.min(1,Math.hypot(p.vx,p.vz)/1.0);versusGraftPhase=p.step;
  graftRecoil=Math.min(.43,p.stun/60);graftRecoilAmt=.85;
  graftAction=p.move?{name:p.move,time:graftBloom?1.35:p.moveTick/60,hit:true}:null;
@@ -1586,7 +1610,12 @@ function vCamera(s,dt){
  if(s.finish?.defeated.graft&&!s.finish.defeated.iap){ambushCloseShot=null;vGraftKOCamera(s);return}
  if(vAmbushCloseCamera(s,dt))return;
  const a=s.players.iap,b=s.players.graft,shoot=!!(s.ambush||s.finish);
- const ga=graftRig.scion.getWorldPosition(new THREE.Vector3()),iapTop=worldRoot.position.y+1.12;
+ const ga=graftRig.scion.getWorldPosition(new THREE.Vector3());let iapTop=worldRoot.position.y+1.12;
+ // Fit the enlarged head to the match camera while the roots are constricting.
+ if(s.bloom||bloomKnockoutVisual(s)){
+  worldRoot.updateMatrixWorld(true);const q=GV();
+  for(let i=0;i<poseNow.length;i+=3*23){q.fromArray(poseNow,i).applyMatrix4(worldRoot.matrixWorld);iapTop=Math.max(iapTop,q.y)}
+ }
  const graftTop=shoot?Math.max(ga.y+.42,graftRoot.position.y+.30):2.58;
  const high=Math.max(iapTop,graftTop,2.58);
  const mid=shoot?new THREE.Vector3((worldRoot.position.x+graftRoot.position.x)/2,Math.max(1.08,high*.48),(worldRoot.position.z+graftRoot.position.z)/2):new THREE.Vector3((a.x+b.x)/2,1.18,(a.z+b.z)/2);
@@ -1610,7 +1639,7 @@ function vHUD(s){
   if(a&&id==='iap')state=({run:'SCION AMBUSH · RUN',climb:'CLIMBING TO SCION',anticipate:'AH! · READY TO BITE',bite:'CHOMPING · '+a.bites,release:'DISMOUNT',counter:'THROWN OFF'})[a.stage]||state;
   if(a&&id==='graft')state=a.stage==='counter'?'GUARD COUNTER':['climb','anticipate','bite'].includes(a.stage)?'GRABBED · GUARD TO ESCAPE':state;
   if(s.bloom)state=s.bloom.stage==='release'?(s.bloom.escaped?'GUARD ESCAPE':'RELEASING'):id==='iap'?'SQUEEZED · GUARD TO ESCAPE':'FULL BLOOM · HOLD TO SQUEEZE';
-  if(s.finish)state=s.finish.defeated[id]?(s.finish.age>=DUEL_FINISH.land?'KNOCKED OUT':'K.O. · AIRBORNE'):s.winner===id?(s.finish.age>=DUEL_FINISH.celebrate?'VICTORY':p.move?duelMoveName(id,p.move):'READY'):'READY';
+  if(s.finish)state=s.finish.defeated[id]?(id==='iap'&&bloomFinisher(s)?(s.finish.age<BLOOM_POP_TICK?'SQUEEZED':'KNOCKED OUT'):s.finish.age>=DUEL_FINISH.land?'KNOCKED OUT':'K.O. · AIRBORNE'):s.winner===id?(s.finish.age>=DUEL_FINISH.celebrate?'VICTORY':p.move?duelMoveName(id,p.move):'READY'):'READY';
   $('move-'+id).textContent=duelMode==='practice'?(id===duelOwn?'YOU · ':'TARGET · ')+state:state;
  }
  $('match-clock').textContent=duelMode==='practice'?'∞':Math.ceil(s.remaining/60);
@@ -1618,11 +1647,12 @@ function vHUD(s){
  const phase=$('match-phase'),phaseText=$('phase-text');
  const win=s.phase==='knockout'&&s.finish?.age>=DUEL_FINISH.celebrate&&['iap','graft'].includes(s.winner);
  const fight=arcadeFightBanner(s);
- phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);phase.classList.toggle('vfight',fight);phase.classList.toggle('vcountdown',s.phase==='countdown');phase.classList.toggle('vtaunt',win&&s.winner==='iap'&&s.finish.age>=DUEL_FINISH.celebrate+60*1.84);
+ phase.classList.toggle('vpop',s.phase==='knockout'&&!!bloomFinisher(s)&&s.finish.age>=BLOOM_POP_TICK&&s.finish.age<45);phase.classList.toggle('vfinish',!!s.finish);phase.classList.toggle('vwinner',win);phase.classList.toggle('vfight',fight);phase.classList.toggle('vcountdown',s.phase==='countdown');phase.classList.toggle('vtaunt',win&&s.winner==='iap'&&s.finish.age>=DUEL_FINISH.celebrate+60*1.84);
  let message;
  if(s.phase==='knockout'){
   const k=s.finish.age;phase.hidden=k>=45&&k<DUEL_FINISH.celebrate||s.winner==='graft'&&k>=DUEL_FINISH.celebrate+Math.ceil(1.04*DUEL_HZ);
   message=k>=DUEL_FINISH.celebrate?(s.winner==='draw'?'DOUBLE K.O.':duelName(s.winner)+' WINS!'):'K.O.';
+  if(bloomFinisher(s)&&k<DUEL_FINISH.celebrate){phase.hidden=k<BLOOM_POP_TICK||k>=45;message='POP!';}
  }else{phase.hidden=(s.phase==='fight'&&!fight)||!!s.finish;message=fight?'FIGHT!':s.phase==='countdown'?String(Math.max(1,Math.ceil(s.count/60))):s.phase==='over'?'TIME':'';}
  if(phaseText.textContent!==message)phaseText.textContent=message;
  if((win||fight||s.phase==='countdown')&&$('phase-outline').textContent!==message)$('phase-outline').textContent=message;
@@ -1665,6 +1695,15 @@ function updateVersus(dt){
  graftElectricity?.update(graftMeshes,graftShock,s.tick);playGraftShockCrackle(graftShock,s.tick);
  if(!fullBloomTentacles)fullBloomTentacles=createBloomTentacles(THREE,scene);
  fullBloomTentacles.update(s);
+ const bloomKO=bloomKnockoutVisual(s);
+ if(bloomKO){
+  if(!bloomPopFX)bloomPopFX=createBloomPopFX(THREE,scene);
+  const p=s.players.iap,front=GV(Math.sin(p.yaw),0,Math.cos(p.yaw)),side=GV(front.z,0,-front.x);
+  const burstCenter=GV(p.x,1.17,p.z).addScaledVector(front,.155).addScaledVector(side,-.007);
+  bloomPopFX.update(bloomKO,burstCenter,camera);
+  if(bloomKO.popped&&!bloomPopPlayed){bloomPopPlayed=true;if(bloomKO.t<26)playBloomPop()}
+  if(bloomKO.fall>=1&&!bloomPopLanded){bloomPopLanded=true;if(bloomKO.t<72)gSound('wood')}
+ }else{bloomPopFX?.hide();bloomPopPlayed=bloomPopLanded=false}
  for(const e of s.events){
   if(!e||!Number.isInteger(e.id)||e.id<=duelEvent)continue;
   // Online interpolation exposes the next packet's events in advance.
@@ -1678,8 +1717,8 @@ function updateVersus(dt){
   }else if(e.type==='ambush'&&e.stage==='anticipate'&&s.ambush?.stage==='anticipate')playBattleVoice('ambushAh');
   else if(e.type==='knockout'&&s.finish&&s.finish.age<45){
    if(fxSound&&!(s.winner==='iap'&&s.players.iap.move)){try{fxSound.stop()}catch{}fxSound=null}
-   playBattleVoice(e.defeated.graft?'graftCry':'ambushAh',e.defeated.graft?1:.82);
-  }else if(e.type==='land'&&s.finish&&s.finish.age<DUEL_FINISH.land+30){
+   if(!bloomFinisher(s))playBattleVoice(e.defeated.graft?'graftCry':'ambushAh',e.defeated.graft?1:.82);
+  }else if(e.type==='land'&&s.finish&&s.finish.age<DUEL_FINISH.land+30&&!bloomFinisher(s)){
    const who=e.defeated.graft?graftRoot:worldRoot;impactFx(new THREE.Vector3(who.position.x,.035,who.position.z),'slam');gSound('slam');
   }
  }
