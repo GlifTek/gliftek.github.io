@@ -68,6 +68,6 @@ test('ghost controls apply only to the active fight, not countdown or cinematics
  apply({phase:'knockout',winner:'graft',finish:{age:230}});assert(!classes.has('fight-active')&&controls.hidden);
  apply({phase:'over'});assert(!classes.has('fight-active')&&controls.hidden);
  apply(null);assert(!classes.has('fight-active')&&controls.hidden);
- assert(css.includes('#arena.fight-active .topbar .small-btn{opacity:.25}'));
+ assert(css.includes('#arena.fight-active .topbar .small-btn{opacity:.60}'));
  assert(css.includes('#arena.fight-active #match-controls button,'));
 });

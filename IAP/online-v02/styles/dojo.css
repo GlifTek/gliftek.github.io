@@ -403,6 +403,6 @@ body:is([data-fighter="iap"],[data-fighter="graft"]) .brand-mark,#result-title{
  background:none;border-color:transparent;box-shadow:none;
 }
 #arena.fight-active #match-controls button,
-#arena.fight-active .topbar .small-btn{opacity:.25}
-#arena.fight-active #match-controls button:disabled{opacity:.13}
-#arena.fight-active #match-controls .vpaneltitle>span{opacity:.25}
+#arena.fight-active .topbar .small-btn{opacity:.60}
+#arena.fight-active #match-controls button:disabled{opacity:.30}
+#arena.fight-active #match-controls .vpaneltitle>span{opacity:.60}
