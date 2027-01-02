@@ -1,6 +1,6 @@
 // Shared, serializable 60 Hz combat simulation. This is a provisional ruleset:
 // damage, hit windows, ranges and movement values can all be replaced later.
-const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=10;
+const DUEL_HZ=60,DUEL_DT=1/DUEL_HZ,DUEL_VER=11;
 // Each beat is authoritative, shared by local practice and the network simulation.
 const DUEL_AMBUSH={climb:102,anticipate:90,bitePeriod:34,biteContact:19,release:40,counter:56};
 const DUEL_BLOOM={minimum:24,pulse:42,release:34,inflate:180};
@@ -26,18 +26,30 @@ const DUEL_MOVES={
   bloom:  {duration:3.5,hit:[1.10,2.40],range:2.20,cone:1.15,damage:24,stun:.40,knock:.36}
  }
 };
+DUEL_MOVES.granny={quickpunch:{...DUEL_MOVES.iap.quickpunch},quickkick:{...DUEL_MOVES.iap.quickkick}};
+const duelCharacter=(s,id)=>s?.players?.[id]?.character||id;
+const duelRoster=(a='iap',b='graft')=>{
+ const valid=['iap','graft','granny'];if(!valid.includes(a)||!valid.includes(b)||a===b)return {iap:'iap',graft:'graft'};
+ return a==='iap'||b==='iap'?{iap:'iap',graft:a==='iap'?b:a}:{iap:'granny',graft:'graft'};
+};
+const duelSlotMoves=(s,id)=>{
+ const c=duelCharacter(s,id),m=DUEL_MOVES[c]||{};
+ if(duelCharacter(s,'iap')==='iap'&&duelCharacter(s,'graft')==='graft')return m;
+ const {ambush,bloom,...rest}=m;return rest;
+};
 const duelLimit=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const duelEase=v=>{v=duelLimit(v,0,1);return v*v*(3-2*v)};
 const duelIsQuick=m=>m==='quickkick'||m==='quickpunch';
 const duelOther=id=>id==='iap'?'graft':'iap';
-const duelName=id=>id==='iap'?'IAP':'GRAFT';
+const duelName=(id,s)=>({iap:'IAP',graft:'GRAFT',granny:'GRANNY CLAWS'}[duelCharacter(s,id)]||'');
 const duelMoveName=(id,m)=>({beam:'Arc Torrent',kick:'Whiplash',quickkick:'Quick Kick',quickpunch:'Quick Punch',flip:'Razor Cyclone',uppercut:'Titan Uppercut',ambush:'Scion Ambush',twig:'Twig Jab',thorn:'Thorn Reach',crown:'Crown Whip',snare:'Root Snare',slam:'Orchard Slam',harvest:'Harvest',bloom:'Full Bloom'}[m]||'Ready');
 function duelCleanInput(v){
  const x=typeof v?.x==='number'&&Number.isFinite(v.x)?duelLimit(v.x,-1,1):0;
  const z=typeof v?.z==='number'&&Number.isFinite(v.z)?duelLimit(v.z,-1,1):0;
  const l=Math.max(1,Math.hypot(x,z));return {x:x/l,z:z/l,guard:v?.guard===true,special:v?.special===true};
 }
-function createDuelEngine({practiceFighter=null}={}){
+function createDuelEngine({practiceFighter=null,characters=null}={}){
+ const roster=characters?duelRoster(characters.iap,characters.graft):duelRoster();
  // Training has one controlled fighter and an anchored, defenseless opponent.
  const practice=Object.hasOwn(DUEL_MOVES,practiceFighter)?practiceFighter:null;
  const target=practice?duelOther(practice):null;
@@ -46,7 +58,7 @@ function createDuelEngine({practiceFighter=null}={}){
  let S,serial=0,eventSerial=0,round=0;
  function newRound(){
   round++;commands.iap=commands.graft=null;input.iap=duelCleanInput(null);input.graft=duelCleanInput(null);
-  const make=(id,x,yaw)=>({id,x,z:0,yaw,hp:100,vx:0,vz:0,guard:false,stun:0,move:null,moveTick:0,moveId:0,hit:false,flash:0,step:0});
+  const make=(id,x,yaw)=>({id,character:roster[id],x,z:0,yaw,hp:100,vx:0,vz:0,guard:false,stun:0,move:null,moveTick:0,moveId:0,hit:false,flash:0,step:0});
   // Add one walking step on either side of the center (two total).
   const startDistance=practice ? .90 : 1.47;
   S={v:DUEL_VER,round,tick:0,phase:'countdown',count:180,remaining:90*DUEL_HZ,winner:null,ambush:null,bloom:null,finish:null,players:{iap:make('iap',-startDistance,Math.PI/2),graft:make('graft',startDistance,-Math.PI/2)},events:[]};
@@ -55,7 +67,7 @@ function createDuelEngine({practiceFighter=null}={}){
  function pushEvent(e){S.events.push({...e,id:++eventSerial,tick:S.tick});if(S.events.length>12)S.events.shift()}
  function setInput(id,v){if(Object.hasOwn(input,id))input[id]=duelCleanInput(id===target?null:v)}
  function attack(id,m){
-  if(S.ambush||S.bloom||id===target||!Object.hasOwn(DUEL_MOVES,id)||!Object.hasOwn(DUEL_MOVES[id],m)||S.phase!=='fight')return false;
+  if(S.ambush||S.bloom||id===target||!Object.hasOwn(S.players,id)||!Object.hasOwn(duelSlotMoves(S,id),m)||S.phase!=='fight')return false;
   // Quick B accepts one buffered re-tap during recovery, never an unlimited
   // queue, and never restarts mid-air or overrides another power.
   const p=S.players[id];if(p.guard||p.stun>0||commands[id]||input[id].guard)return false;
@@ -94,7 +106,7 @@ function createDuelEngine({practiceFighter=null}={}){
  function finishStep(){
   const f=S.finish,hero=S.winner==='draw'?null:S.players[S.winner];
   if(hero?.move){
-   const d=DUEL_MOVES[hero.id][hero.move],n=hero.moveTick++;
+   const d=duelSlotMoves(S,hero.id)[hero.move],n=hero.moveTick++;
    if(d.dash){
     const a=duelEase((n/DUEL_HZ-d.hit[0]*.55)/(d.hit[1]-d.hit[0]*.55));
     const b=duelEase((hero.moveTick/DUEL_HZ-d.hit[0]*.55)/(d.hit[1]-d.hit[0]*.55));
@@ -269,7 +281,7 @@ function createDuelEngine({practiceFighter=null}={}){
     }
    }
    if(p.move){
-    const d=DUEL_MOVES[id][p.move],n=p.moveTick;
+    const d=duelSlotMoves(S,id)[p.move],n=p.moveTick;
     p.moveTick++;
     if(d.dash){
      const a=duelEase((n/DUEL_HZ-d.hit[0]*.55)/(d.hit[1]-d.hit[0]*.55));
@@ -277,7 +289,7 @@ function createDuelEngine({practiceFighter=null}={}){
      p.x+=Math.sin(p.yaw)*d.dash*(b-a);p.z+=Math.cos(p.yaw)*d.dash*(b-a);
     }
    }else if(!p.stun){
-    const speed=(id==='iap'?1.42:1.13)*1.25*(p.guard?.35:1),a=.29;
+    const speed=(p.character==='graft'?1.13:1.42)*1.25*(p.guard?.35:1),a=.29;
     p.vx+=(i.x*speed-p.vx)*a;p.vz+=(i.z*speed-p.vz)*a;
     p.x+=p.vx*DUEL_DT;p.z+=p.vz*DUEL_DT;
    }else{p.vx*=.82;p.vz*=.82;p.x+=p.vx*DUEL_DT;p.z+=p.vz*DUEL_DT}
@@ -298,7 +310,7 @@ function createDuelEngine({practiceFighter=null}={}){
   const hits=[];
   for(const id of ['iap','graft']){
    const p=P[id],o=P[duelOther(id)];if(!p.move||p.hit)continue;
-   const d=DUEL_MOVES[id][p.move],t=p.moveTick/DUEL_HZ;if(t<d.hit[0]||t>d.hit[1])continue;
+   const d=duelSlotMoves(S,id)[p.move],t=p.moveTick/DUEL_HZ;if(t<d.hit[0]||t>d.hit[1])continue;
    const dx=o.x-p.x,dz=o.z-p.z,dist=Math.hypot(dx,dz);
    let angle=Math.atan2(dx,dz)-p.yaw;angle=Math.atan2(Math.sin(angle),Math.cos(angle));
    if(dist>d.range||Math.abs(angle)>d.cone)continue;
@@ -319,7 +331,7 @@ function createDuelEngine({practiceFighter=null}={}){
   separate();
   if(caughtBloom&&P.iap.hp>0&&P.graft.hp>0){beginBloom();return S}
   for(const p of Object.values(P)){
-   if(p.move&&p.moveTick>=Math.ceil(DUEL_MOVES[p.id][p.move].duration*DUEL_HZ)){p.move=null;p.moveTick=0;p.hit=false;p.vx=p.vz=0}
+   if(p.move&&p.moveTick>=Math.ceil(duelSlotMoves(S,p.id)[p.move].duration*DUEL_HZ)){p.move=null;p.moveTick=0;p.hit=false;p.vx=p.vz=0}
    if(!p.move){const o=P[duelOther(p.id)];p.yaw=Math.atan2(o.x-p.x,o.z-p.z)}
   }
   if(!practice)S.remaining=Math.max(0,S.remaining-1);
@@ -336,7 +348,8 @@ function validateDuelSnapshot(s){
  if(!s||s.v!==DUEL_VER||!Number.isInteger(s.round)||s.round<1||!Number.isInteger(s.tick)||s.tick<0||!['countdown','fight','knockout','over'].includes(s.phase)||!Number.isFinite(s.remaining)||s.remaining<0||s.remaining>5400||!Array.isArray(s.events)||s.events.length>12)return false;
  if(s.finish&&(!Number.isFinite(s.finish.age)||s.finish.age<0||s.finish.age>DUEL_FINISH.end||typeof s.finish.defeated?.iap!=='boolean'||typeof s.finish.defeated?.graft!=='boolean'||!Number.isFinite(s.finish.idleTick)||s.finish.idleTick<0||s.finish.idleTick>DUEL_FINISH.end))return false;
  if(s.phase==='knockout'&&!s.finish)return false;
- return ['iap','graft'].every(id=>{const p=s.players?.[id];return p?.id===id&&['x','z','yaw','hp','vx','vz','moveTick','moveId','stun','flash','step'].every(k=>Number.isFinite(p[k]))&&Math.abs(p.x)<3&&Math.abs(p.z)<3&&p.hp>=0&&p.hp<=100&&(!p.move||Object.hasOwn(DUEL_MOVES[id],p.move))});
+ if(!['iap','granny'].includes(duelCharacter(s,'iap'))||!['graft','granny'].includes(duelCharacter(s,'graft'))||duelCharacter(s,'iap')===duelCharacter(s,'graft'))return false;
+ return ['iap','graft'].every(id=>{const p=s.players?.[id];return p?.id===id&&['x','z','yaw','hp','vx','vz','moveTick','moveId','stun','flash','step'].every(k=>Number.isFinite(p[k]))&&Math.abs(p.x)<3&&Math.abs(p.z)<3&&p.hp>=0&&p.hp<=100&&(!p.move||Object.hasOwn(duelSlotMoves(s,id),p.move))});
 }
 function interpolateDuel(a,b,t){
  if(!a)return b;if(!b||a.round!==b.round||b.tick<=a.tick)return a;

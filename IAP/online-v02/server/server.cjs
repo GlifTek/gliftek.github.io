@@ -6,7 +6,7 @@ const zlib=require('node:zlib');
 const {randomUUID}=require('node:crypto');
 const {performance}=require('node:perf_hooks');
 const {WebSocketServer,WebSocket}=require('ws');
-const {DUEL_HZ,DUEL_VER,DUEL_MOVES,duelOther,createDuelEngine}=require('./engine.cjs');
+const {DUEL_HZ,DUEL_VER,DUEL_MOVES,duelRoster,duelOther,createDuelEngine}=require('./engine.cjs');
 const NET_VERSION=DUEL_VER;
 function createServer(options={}){
  const maxClients=options.maxClients??100, maxMatches=options.maxMatches??40;
@@ -99,10 +99,13 @@ function createServer(options={}){
   tryPairAll();
  }
  function startMatch(a,b){
-  const engine=createDuelEngine(),id=randomUUID();
+  const requestedA=a.preferred,requestedB=b.preferred;
+  const pick=(other)=>other==='iap'?'graft':'iap';
+  const ca=requestedA|| (requestedB?pick(requestedB):'iap'),cb=requestedB||pick(ca);
+  const characters=duelRoster(ca,cb),engine=createDuelEngine({characters}),id=randomUUID();
   const match={id,engine,clients:[a,b],lastBroadcast:0,overAt:0};
   matches.set(id,match);
-  a.match=b.match=match;a.fighter='iap';b.fighter='graft';a.room=b.room=null;a.rematch=b.rematch=false;
+  a.match=b.match=match;a.fighter=characters.iap===ca?'iap':'graft';b.fighter=duelOther(a.fighter);a.room=b.room=null;a.rematch=b.rematch=false;
   a.lastInput=b.lastInput=performance.now();a.seq=b.seq=0;
   const snapshot=engine.snapshot();
   for(const c of [a,b])send(c,{t:'start',version:NET_VERSION,match:id,fighter:c.fighter,snapshot},true)
@@ -111,7 +114,9 @@ function createServer(options={}){
   const q=waiting.get(room);
   if(!q)return;
   while(q.length>=2&&matches.size<maxMatches){
-   const a=q.shift(),b=q.shift();
+   const first=q.findIndex((x,i)=>q.some((y,j)=>i!==j&&(!x.preferred||!y.preferred||x.preferred!==y.preferred)));
+   if(first<0)break;
+   const a=q.splice(first,1)[0],second=q.findIndex(y=>!a.preferred||!y.preferred||a.preferred!==y.preferred),b=q.splice(second,1)[0];
    if(a.ws.readyState!==WebSocket.OPEN){a.room=null;if(b.ws.readyState===WebSocket.OPEN)q.unshift(b);else b.room=null;continue}
    if(b.ws.readyState!==WebSocket.OPEN){b.room=null;q.unshift(a);continue}
    startMatch(a,b)
@@ -133,7 +138,7 @@ function createServer(options={}){
   if(m.t==='ping'){if(Number.isFinite(m.at))send(c,{t:'pong',at:m.at});return}
   if(m.t==='join'){
    if(m.version!==NET_VERSION){send(c,{t:'error',message:'Different game version. Refresh both devices.'},true);c.ws.close(1008,'Version mismatch');return}
-   enqueue(c,m.room);return
+   c.preferred=['iap','graft','granny'].includes(m.character)?m.character:null;enqueue(c,m.room);return
   }
   if(m.t==='leave'){removeQueue(c);removeMatch(c,'Opponent returned to the menu.');return}
   const match=c.match;if(!match||m.match!==match.id||m.round!==match.engine.state.round)return;
@@ -142,7 +147,7 @@ function createServer(options={}){
    if(!acceptSequence(c,m))return;
    c.lastInput=performance.now();engine.setInput(fighter,m.input);
   }else if(m.t==='attack'){
-   if(!acceptSequence(c,m)||typeof m.move!=='string'||!Object.hasOwn(DUEL_MOVES[fighter],m.move))return;
+   if(!acceptSequence(c,m)||typeof m.move!=='string')return;
    engine.attack(fighter,m.move);
   }else if(m.t==='rematch'&&engine.state.phase==='over'){
    c.rematch=true;
